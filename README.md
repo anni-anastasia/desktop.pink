@@ -629,7 +629,8 @@ Pull requests are welcome. Please run `npm test`, and add new texts in both lang
 
 - Fonts: [Silkscreen](https://fontsource.org/fonts/silkscreen) and
   [IBM Plex Mono](https://fontsource.org/fonts/ibm-plex-mono), SIL Open Font License 1.1
-- Brand icons: [Simple Icons](https://simpleicons.org), CC0. The brands belong to their owners
+- Brand icons: [Simple Icons](https://simpleicons.org). The collection is CC0, but some icons have their own
+  license, shown on the website. Logos are trademarks of their owners, so please follow their brand guidelines
 - The licenses of everything that is part of your website are at `/licenses.txt`
 
 This is a hobby project. Questions and ideas are welcome, but there is no guaranteed support.
