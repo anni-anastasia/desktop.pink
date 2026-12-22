@@ -55,7 +55,7 @@ You write YAML and Markdown, the rest happens by itself.
 | 🛟 **Hard to break** | After a mistake the last working version stays online, and the log names file and line |
 | 🎨 **Yours** | Four themes, every color adjustable, own windows, own icons, own wallpaper |
 | 🌌 **Animated sky** | Twinkling stars and shooting stars, drawn by the browser, without a video file |
-| 📱 **Phones** | Windows become full-screen apps, and the back button closes them |
+| 📱 **Phones** | Windows adapt to the small screen with the background still visible, and the back button closes them |
 | 🔗 **Linkable** | Every window and every post has its own address and link preview |
 | 📰 **Blog** | Drafts, tags, images and an RSS feed |
 | 🔒 **Private** | No tracking, no cookies, no fonts or scripts from other servers |
@@ -327,8 +327,7 @@ background:
   shooting_stars: true
 ```
 
-The colors follow your theme. The sky pauses on phones while a window covers it, and stands still for
-visitors who prefer reduced motion.
+The colors follow your theme. The sky stands still for visitors who prefer reduced motion.
 
 **Your own image**
 

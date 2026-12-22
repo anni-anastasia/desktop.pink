@@ -70,10 +70,8 @@ function paintNebula(w: number, h: number, colors: number[][]) {
   return canvas;
 }
 
-export function Sky({ config, paused }: { config: Stars; paused: boolean }) {
+export function Sky({ config }: { config: Stars }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
 
   useEffect(() => {
     const { nebula: nebulaColors, tones, density, speed, pixelSize, shootingStars } = config;
@@ -143,7 +141,6 @@ export function Sky({ config, paused }: { config: Stars; paused: boolean }) {
       if (now - last < 1000 / FPS - 2) return;
       const dt = Math.min(0.2, (now - last) / 1000);
       last = now;
-      if (pausedRef.current) return;
       time += dt;
       if (meteor && ++meteor.age > meteor.life) {
         meteor = null;

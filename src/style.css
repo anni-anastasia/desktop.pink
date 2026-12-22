@@ -290,10 +290,11 @@ article .prose{font-size:14px;line-height:1.7;max-width:72ch}
 .fallback{height:100dvh;overflow:auto;padding:24px;max-width:72ch}
 .fallback a{color:var(--accent-light)}
 
-/* ---------- Mobile: windows become full-screen apps ---------- */
+/* ---------- Mobile: windows fill the screen except for a margin ---------- */
 @media (max-width:760px){
   .desktop-icons{right:16px;flex-flow:row wrap;overflow:auto}
-  .window.full{left:0;right:0;top:0;bottom:54px;box-shadow:none}
+  /* The margin keeps the background visible and still hides the icons behind the window. */
+  .window.full{left:18px;right:18px;top:18px;bottom:72px;box-shadow:6px 6px 0 rgba(0,0,0,.5)}
   .titlebar{cursor:default;padding:4px 6px 4px 12px}
   .titlebar .title{font-size:12px}
   .tbtn{width:44px;height:44px;font-size:18px}

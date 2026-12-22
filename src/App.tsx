@@ -141,7 +141,7 @@ export function App({ boot }: { boot: Boot }) {
   return (
     <>
       <main className="desktop" style={wallpaper}>
-        {bg.type === 'stars' && <Sky config={bg} paused={mobile && !!top} />}
+        {bg.type === 'stars' && <Sky config={bg} />}
         <div className="desktop-icons">{site.apps.map((a) => launcher(a, 'icon'))}</div>
         {wins.map((w) => (
           <Window key={w.id} win={w} title={titleOf(w.id)} active={top?.id === w.id} mobile={mobile} view={view} strings={strings} dispatch={dispatch}>
