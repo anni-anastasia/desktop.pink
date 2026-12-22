@@ -1,0 +1,7 @@
+node_modules
+dist
+out
+.env
+
+# Your own copy of starter/ (see README)
+/my-desktop

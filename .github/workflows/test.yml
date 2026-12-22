@@ -1,0 +1,28 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image (runs all tests)
+        run: docker compose -f starter/docker-compose.yml build
+      - name: Start the starter website
+        run: |
+          docker compose -f starter/docker-compose.yml up -d
+          for i in $(seq 30); do
+            curl -fs http://localhost:8080/about | grep -q 'id="boot"' && exit 0
+            sleep 1
+          done
+          docker compose -f starter/docker-compose.yml logs
+          exit 1
+      - name: Private files are not reachable
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/_private/blocklist.txt)" = 404

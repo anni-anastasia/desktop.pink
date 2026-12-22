@@ -1,0 +1,314 @@
+/* Default colors. The generator writes the chosen theme to theme.css. */
+:root{
+  --desktop:#05020c;
+  --surface:#0a0512;
+  --panel:#16102a;
+  --raised:#251a3d;
+  --bevel-light:#5c4a78;
+  --bevel-dark:#04020a;
+  --line:#3a2b52;
+  --text:#f2ecff;
+  --muted:#b7a6d9;
+  --soft:#c99dff;
+  --accent:#ff00e1;
+  --accent-light:#ff6bfb;
+  --accent-dark:#9700e8;
+  --title-text:#fff;
+  --titlebar-1:var(--accent);
+  --titlebar-2:var(--accent-dark);
+  --title-shadow:0 1px 0 rgba(0,0,0,.7);
+  --hover:color-mix(in srgb,var(--accent-dark) 25%,transparent);
+  --font-display:'Silkscreen',monospace;
+  --font-body:'IBM Plex Mono',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+html{-webkit-tap-highlight-color:var(--hover)}
+::selection{background:var(--accent-dark);color:var(--title-text)}
+body{
+  font-family:var(--font-body);
+  color:var(--text);
+  background:var(--desktop);
+  overflow:hidden;
+}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- Desktop ---------- */
+.desktop{
+  position:relative;
+  height:100dvh;
+  overflow:hidden;
+  background:var(--desktop);
+}
+.sky{
+  position:absolute;left:0;top:0;
+  image-rendering:pixelated;
+  pointer-events:none;
+}
+
+/* ---------- Desktop icons ---------- */
+.desktop-icons{
+  position:absolute;top:18px;left:16px;
+  display:flex;flex-flow:column wrap;align-content:flex-start;gap:16px;
+  max-height:calc(100dvh - 90px);
+  z-index:5;
+}
+.glyph svg{display:block;width:1.25em;height:1.25em;margin:auto;fill:currentColor}
+.glyph img{display:block;max-width:100%;max-height:100%;margin:auto;image-rendering:pixelated}
+.icon{
+  width:88px;
+  color:inherit;text-decoration:none;
+  display:flex;flex-direction:column;align-items:center;gap:7px;
+  padding:4px;
+}
+.icon .glyph{
+  width:54px;height:54px;padding:5px;
+  display:grid;place-items:center;
+  font-size:26px;line-height:1;
+  color:var(--accent);
+  background:var(--raised);
+  border:2px solid;
+  border-color:var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.09), 3px 3px 0 rgba(0,0,0,.4);
+}
+.icon .label{
+  font-family:var(--font-display);
+  font-size:9px;letter-spacing:.5px;
+  color:var(--title-text);
+  background:color-mix(in srgb,var(--desktop) 72%,transparent);
+  max-width:100%;text-align:center;overflow-wrap:anywhere;
+  padding:3px 6px;
+}
+.icon:hover .glyph{color:var(--accent-light)}
+
+/* ---------- Windows ---------- */
+.window{
+  position:absolute;
+  display:flex;flex-direction:column;
+  background:var(--panel);
+  border:2px solid;
+  border-color:var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  box-shadow:12px 12px 0 rgba(0,0,0,.5), inset 1px 1px 0 rgba(255,255,255,.09);
+  z-index:100;
+}
+.window[hidden]{display:none}
+.window.full{left:8px;top:8px;right:8px;bottom:62px}
+
+.titlebar{
+  display:flex;align-items:center;gap:8px;
+  padding:7px 9px;
+  background:var(--raised);
+  cursor:grab;
+  user-select:none;
+  touch-action:none;
+}
+.window.focused .titlebar{
+  background:linear-gradient(90deg,var(--titlebar-1) 0%,var(--titlebar-2) 60%,color-mix(in srgb,var(--titlebar-2) 65%,#000) 100%);
+}
+.titlebar .title{
+  flex:1;
+  font-family:var(--font-display);
+  font-size:10px;letter-spacing:1px;
+  color:var(--title-text);
+  text-shadow:var(--title-shadow);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.window:not(.focused) .titlebar .title{color:var(--muted);text-shadow:none}
+.tbtn{
+  width:24px;height:24px;
+  display:grid;place-items:center;
+  font-size:13px;line-height:1;
+  color:var(--text);
+  background:var(--panel);
+  border:2px solid;
+  border-color:var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+}
+.tbtn:active{border-color:var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark)}
+.tbtn.close:hover{color:var(--accent-light)}
+
+.win-content{
+  padding:16px 18px;
+  font-size:13px;line-height:1.55;
+  background:var(--surface);
+  overflow:auto;
+  flex:1;min-height:0;
+  overflow-wrap:anywhere;
+}
+.win-content:focus-visible{outline-offset:-2px}
+.win-content p{margin-bottom:10px}
+.win-content a{color:var(--accent);text-decoration:none;border-bottom:1px dotted color-mix(in srgb,var(--accent) 55%,transparent)}
+.win-content a:hover{color:var(--accent-light);border-bottom-color:var(--accent-light)}
+.resize{
+  position:absolute;right:0;bottom:0;width:20px;height:20px;
+  cursor:nwse-resize;touch-action:none;
+  background:linear-gradient(135deg,transparent 50%,var(--muted) 50% 58%,transparent 58% 70%,var(--muted) 70% 78%,transparent 78%);
+}
+.list{list-style:none}
+.empty,.statusline{color:var(--muted)}
+.statusline{display:flex;justify-content:space-between;font-size:12px;margin-bottom:10px}
+.tags{color:var(--soft);font-size:11px;margin-top:3px}
+
+.proj{
+  display:flex;gap:12px;align-items:flex-start;
+  padding:9px 10px;margin-bottom:8px;
+  border:1px solid var(--line);
+  background:color-mix(in srgb,var(--raised) 50%,transparent);
+}
+.proj .glyph{color:var(--accent);font-size:15px;line-height:1.4}
+.proj .name{font-weight:600}
+.proj .desc{color:var(--muted);font-size:12px}
+
+.social-row{
+  display:flex;gap:12px;align-items:center;
+  padding:8px 10px;margin-bottom:6px;
+  border:1px solid var(--line);
+}
+.win-content a.social-row,.win-content a.file{color:var(--text);border-bottom:1px solid var(--line)}
+.win-content a.social-row:hover,.win-content a.file:hover{border-color:var(--accent);background:var(--hover)}
+.social-row .glyph{color:var(--accent);width:20px;flex:none;text-align:center}
+.social-row .handle{min-width:0}
+.file{display:flex;gap:12px;align-items:flex-start;padding:9px 10px;margin-bottom:6px;border:1px solid var(--line)}
+.file .glyph{color:var(--accent)}
+.file-main{flex:1;min-width:0}
+.file .name{display:block;font-weight:600}
+.file .desc{display:block;color:var(--muted);font-size:12px}
+.file time{color:var(--soft);font-size:12px;white-space:nowrap}
+.social-row .net{font-family:var(--font-display);font-size:9px;letter-spacing:1px;color:var(--muted);width:96px;flex:none}
+
+/* ---------- Taskbar ---------- */
+.taskbar{
+  position:fixed;left:0;right:0;bottom:0;
+  height:54px;
+  display:flex;align-items:center;gap:10px;
+  padding:0 12px;
+  background:var(--panel);
+  border-top:2px solid var(--bevel-light);
+  box-shadow:0 -1px 0 var(--bevel-dark);
+  z-index:9000;
+}
+.startbtn{
+  display:flex;align-items:center;gap:8px;
+  padding:7px 14px;
+  font-family:var(--font-display);
+  font-size:11px;letter-spacing:1px;
+  background:var(--raised);
+  border:2px solid;
+  border-color:var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.09);
+}
+.startbtn .logo{color:var(--accent);font-size:14px}
+.startbtn[aria-expanded="true"], .startbtn:active{
+  border-color:var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  background:var(--surface);
+}
+.taskbuttons{display:flex;gap:8px;overflow:hidden}
+.taskbtn{
+  max-width:170px;
+  padding:7px 12px;
+  font-size:12px;
+  background:var(--raised);
+  border:2px solid;
+  border-color:var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.taskbtn.active{
+  border-color:var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  background:var(--surface);
+  color:var(--accent-light);
+}
+.tray{
+  margin-left:auto;
+  display:flex;align-items:center;gap:10px;
+  padding:6px 12px;
+  background:var(--surface);
+  border:2px solid;
+  border-color:var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  font-size:13px;color:var(--accent);
+}
+.tray .net-dot{color:var(--soft)}
+
+/* ---------- Start menu ---------- */
+.startmenu{
+  position:fixed;left:12px;bottom:62px;
+  width:250px;
+  background:var(--panel);
+  border:2px solid;
+  border-color:var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  box-shadow:8px 8px 0 rgba(0,0,0,.45);
+  z-index:9500;
+  padding:8px;
+}
+.menu-items{max-height:calc(100dvh - 190px);overflow:auto}
+.startmenu .menu-head{
+  font-family:var(--font-display);font-size:9px;letter-spacing:1px;
+  color:var(--muted);padding:4px 8px 8px;
+}
+.startmenu button,.startmenu a{
+  display:flex;align-items:center;gap:10px;
+  width:100%;
+  padding:9px 10px;
+  font-size:13px;text-align:left;
+  color:inherit;text-decoration:none;
+}
+.startmenu .glyph{color:var(--accent);width:18px;text-align:center}
+.startmenu button:hover,.startmenu a:hover{background:var(--accent-dark);color:var(--title-text)}
+.startmenu button:hover .glyph,.startmenu a:hover .glyph{color:inherit}
+.startmenu .divider{height:2px;background:var(--raised);margin:6px 4px}
+
+/* ---------- Toast ---------- */
+.toast{
+  position:fixed;left:50%;bottom:72px;transform:translateX(-50%);
+  padding:10px 16px;
+  background:var(--panel);
+  border:2px solid;
+  border-color:var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+  box-shadow:6px 6px 0 rgba(0,0,0,.45);
+  font-size:12px;color:var(--soft);
+  z-index:9600;
+}
+.toast[hidden]{display:none}
+
+/* ---------- Texts (pages, posts) ---------- */
+article h1{font-size:21px;line-height:1.3;margin-bottom:4px}
+article .meta{color:var(--soft);font-size:12px;margin-bottom:18px}
+article .prose{font-size:14px;line-height:1.7;max-width:72ch}
+.prose h1,.prose h2,.prose h3,.prose h4{line-height:1.3;margin:22px 0 8px}
+.prose h1{font-size:19px}.prose h2{font-size:17px}.prose h3,.prose h4{font-size:15px}
+.prose>:first-child{margin-top:0}
+.prose ul,.prose ol{margin:0 0 12px 22px}
+.prose img,.prose video{display:block;max-width:100%;height:auto;margin:14px 0;border:2px solid var(--bevel-light)}
+.prose audio{width:100%;margin:10px 0}
+.prose code,.win-content p code{background:var(--raised);padding:1px 5px}
+.prose pre{background:var(--panel);border:1px solid var(--line);padding:12px;margin-bottom:12px;overflow:auto;overflow-wrap:normal}
+.prose pre code{background:none;padding:0}
+.prose blockquote{color:var(--muted);border:1px dashed var(--bevel-light);padding:10px 14px;margin-bottom:12px}
+.prose blockquote>:last-child{margin-bottom:0}
+.prose table{display:block;overflow:auto;border-collapse:collapse;margin-bottom:12px}
+.prose th,.prose td{border:1px solid var(--line);padding:6px 10px;text-align:left}
+.prose hr{border:0;border-top:2px solid var(--raised);margin:20px 0}
+.fallback{height:100dvh;overflow:auto;padding:24px;max-width:72ch}
+.fallback a{color:var(--accent-light)}
+
+/* ---------- Mobile: windows become full-screen apps ---------- */
+@media (max-width:760px){
+  .desktop-icons{right:16px;flex-flow:row wrap;overflow:auto}
+  .window.full{left:0;right:0;top:0;bottom:54px;box-shadow:none}
+  .titlebar{cursor:default;padding:4px 6px 4px 12px}
+  .titlebar .title{font-size:12px}
+  .tbtn{width:44px;height:44px;font-size:18px}
+  .win-content{font-size:15px}
+  article .prose{font-size:16px}
+  .social-row,.startmenu button,.startmenu a{min-height:48px}
+  .icon .label{font-size:10px}
+  .startbtn,.taskbtn{min-height:44px}
+  .taskbuttons{overflow-x:auto;scrollbar-width:none}
+  .taskbtn{max-width:120px;flex:none}
+  .tray{padding:6px 8px}
+  .tray .net-dot{display:none}
+  .file{flex-wrap:wrap}
+  .file time{width:100%;padding-left:26px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important}
+}
