@@ -1,0 +1,243 @@
+# Admin panel: contracts
+
+The panel is a second website with its own process, port and image. It shares only files with the public one:
+
+| Path (container) | Admin | Public website |
+|---|---|---|
+| `configs/` (`/content`) | read and write | read-only |
+| `admin-data/` (`/data`) | read and write: password hash, 2FA, history, trash | never mounted |
+| site volume (`/site`) | read-only, for `status.json` | writes (`/dist`) |
+
+The public image contains nothing from `admin/`, and the public bundle nothing from `modules/*/admin.*`.
+The admin container never gets `.env` as its environment. It never calls `load()` of a module.
+
+Code style: like the rest of the project. ES modules, plain JavaScript (`.mjs`) in Node, TypeScript in the browser, two
+spaces, single quotes, few and useful comments in simple English, no new dependencies. Texts exist in English and German.
+Tests use `node:test`, next to the code as `*.test.mjs`.
+
+## 1. Server
+
+`admin/server/main.mjs` puts everything together. `config` is:
+`{ contentDir, dataDir, modulesDir, uiDir, statusFile, host, port, maxUpload, trustProxy }`.
+
+### Errors (`errors.mjs`)
+
+`throw new ApiError(status, code, message, details?)` becomes `{ "error": { "code", "message", "details" } }`.
+The UI translates by `code`, `message` is English and never contains secrets or absolute paths. Unknown errors become
+`500 internal` without details, the stack goes to the log.
+
+### Routes
+
+Every file `admin/server/routes/*.mjs` is found automatically and exports
+`default (deps) => Route[] | Promise<Route[]>`, with `deps = { config, store, auth, log }`:
+
+```js
+{ method: 'GET', path: '/api/icons/:id', public: false, raw: false, async handler(ctx) { return {}; } }
+```
+
+`ctx = { req, res, params, query: URLSearchParams, body, lang: 'en' | 'de', session }`
+
+- `body` is the parsed JSON (limit 5 MB, must be `application/json`). With `raw: true` it is not read, use `ctx.req` as a stream
+- The return value is sent as JSON, `undefined` becomes 204. A handler that has answered through `ctx.res` returns `ctx.res`
+- `lang` comes from the header `X-Lang`, otherwise `en`
+- Routes need a full session, unless `public: true`. A session that must change its password only reaches public
+  routes, `/api/password` and `/api/logout`
+
+### `http.mjs`: `createHttpServer({ config, routes, auth, log })` → `http.Server`
+
+- Every method other than GET and HEAD: the host of `Origin` must be exactly the `Host` header (port included).
+  Missing or `null` is rejected: 403 `bad_origin`. Cookies are shared between ports of a host, so SameSite is not enough
+- Serves `uiDir`; other GET paths without `/api/` get `index.html`, with `__NONCE__` replaced for each answer
+- Headers for everything: `Content-Security-Policy` (`default-src 'none'; script-src 'self'; style-src 'self' 'nonce-…';
+  img-src 'self' blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none';
+  frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`,
+  `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `X-Robots-Tag: noindex`.
+  `Cache-Control: no-store` except for `/assets/`
+
+### `auth.mjs`: `createAuth({ dataDir, log, now? })`
+
+- `await auth.init()` returns the new random password if none exists yet, otherwise `null`. `main.mjs` prints it
+- `await auth.resetPassword()` returns a new random password, turns 2FA off, ends all sessions. It is called from
+  another process than the running server, which must notice the change
+- `auth.routes`: the routes below. `await auth.session(req)` → session or `null`
+- State is in `dataDir/auth.json` (mode 0600, written atomically). Password: scrypt with salt. Recovery codes: hashed.
+  Session tokens: only their hash is kept
+- Cookie `desktop_pink_admin`: `HttpOnly; SameSite=Strict; Path=/`, and `Secure` if the request came through HTTPS
+  (`X-Forwarded-Proto: https`). Ends after 12 hours without use, at the latest after 7 days
+- Limits failed logins per address, and slows down all attempts together. The same limits apply to every route that
+  checks a password or code. `X-Forwarded-For` counts only with `config.trustProxy`
+- TOTP: RFC 6238, SHA-1, 6 digits, 30 s, ±1 step, a code works only once
+
+| Route | Body → answer |
+|---|---|
+| `GET /api/session` (public) | → `{ state: 'login' \| 'change-password' \| 'ok', secure: boolean, twoFactor?: boolean }` (`secure`: HTTPS or localhost; `twoFactor` only with a session) |
+| `POST /api/login` (public) | `{ password, code? }` → session. 401 `wrong_password`, `code_required`, `wrong_code` (`code` may be a recovery code), 429 `too_many` with `details.retryAfter` in seconds |
+| `POST /api/logout` | → 204 |
+| `POST /api/password` | `{ current, next }` → session, ends other sessions. 400 `weak_password` (at least 12 characters, not the old one), 403 `wrong_password` |
+| `GET /api/security` | → `{ twoFactor, recoveryCodesLeft, sessions: number }` |
+| `POST /api/2fa/setup` | `{ password }` → `{ secret, uri }`, not active yet |
+| `POST /api/2fa/enable` | `{ code }` → `{ recoveryCodes: string[] }` |
+| `POST /api/2fa/disable` | `{ password, code }` → 204 |
+| `POST /api/2fa/recovery` | `{ password, code }` → `{ recoveryCodes }` |
+| `POST /api/sessions/end` | → 204, ends all other sessions |
+
+Inside a session, wrong passwords and codes are 403, so that 401 always means "log in again".
+
+### `store.mjs`: `createStore({ contentDir, dataDir, maxUpload, log })`
+
+The only code that touches `configs/`. Paths are relative to it and use `/`. Rejected with 400 `bad_path`: absolute
+paths, `..`, empty parts, `\`, control characters, names that start with `_` or `.` or end with `~`, and every symlink on the way.
+Methods with `{ internal: true }` also allow `_private/blocklist.txt` and `blog/posts/_template`-like names; routes never pass
+this option on from a request.
+
+| Method | |
+|---|---|
+| `await init()` | creates its folders, clear error if `contentDir` or `dataDir` is not writable, removes old temporary files |
+| `readText(rel, opt)` | `{ text, version }` or `null`. `version` is a hash of the content |
+| `writeText(rel, text, { version, internal })` | `version` is the one that was read, `null` for a new file. 409 `conflict` if it differs. Returns `{ version, change }` |
+| `readYaml(rel)` | `{ values, version }` or `null`. 422 `yaml` with `details.line` if it cannot be read |
+| `editYaml(rel, changes, { version })` | `changes: [{ path: (string \| number)[], value }]`, applied in order. `value: null` removes the key. Comments and order stay, colors get quotes, a list or map is replaced completely if `path` points to it but unchanged entries keep their comments where possible. Creates the file and missing maps. Returns `{ version, change, values }` |
+| `editHeader(rel, changes, body, { version })` | the same for the header of a Markdown file, and its text (`undefined`: unchanged) |
+| `list(rel)` | `[{ name, path, dir, size, mtime }]`, visible files of one folder, folders first. Missing folder: `[]` |
+| `openRead(rel)` | `{ size, mtime, stream(start, end) }`, 404 `not_found` |
+| `upload(rel, stream, { overwrite, limit })` | writes to `.upload-<random>` in the same folder and renames. 409 `exists`, 413 `too_large`. Creates folders. Returns `{ path, size, change }` |
+| `mkdir(rel)`, `move(from, to)`, `remove(rel)` | return `{ change }`. `move` never overwrites, `remove` moves to the trash. Files may be on another file system than `dataDir` |
+| `history({ path? })` | `[{ id, path, time, kind: 'text' \| 'deleted', size, dir }]`, newest first |
+| `readVersion(id)`, `restore(id)` | text of a version or `null`; `restore` keeps the current state as a version first, returns `{ path, change }` |
+| `transaction(fn)` | runs several changes one after the other as one, with a single change id |
+
+Every change writes a new random id to `configs/.changed` **after** the files, and returns it as `change`. All changes run
+one after the other. New files have mode 0644 and folders 0755, because the public container reads them as another user.
+Old versions: the last 30 of each text. Trash: 30 days.
+
+### Files (`routes/files.mjs`)
+
+Which paths are allowed is decided by `policy.mjs`: `await policy({ config, store }, rel)` → `null` or
+`{ accept: string[] | null, write: boolean, limit?: number }`. `config.yaml` and `site.yaml` are never allowed here.
+
+| Route | |
+|---|---|
+| `GET /api/files?path=` | `{ entries }` |
+| `GET /api/file?path=` | the file, with ranges. Always with `Content-Security-Policy: sandbox; default-src 'none'`, a type from a fixed list, everything else as download |
+| `PUT /api/file?path=&overwrite=1` | raw upload → `{ path, size, change }`. 415 `file_type` |
+| `POST /api/files/mkdir` `{ path }`, `/api/files/move` `{ from, to }`, `/api/files/delete` `{ path }` | `{ change }` |
+| `GET /api/history?path=`, `GET /api/history/:id`, `POST /api/history/:id/restore` | `{ entries }`, `{ text }`, `{ path, change }` |
+
+### Status (`routes/status.mjs`)
+
+The generator writes `<OUT_DIR>/status.json` atomically when a build starts and ends. nginx does not serve this folder:
+
+```json
+{ "change": "id from configs/.changed when the build started, or null", "state": "building | ok | error",
+  "time": "2026-12-31T12:00:00.000Z", "summary": "11 windows, …", "problems": [], "warnings": [] }
+```
+
+With `building`, `summary`, `problems` and `warnings` are those of the previous build. The generator checks `configs/.changed`
+with `fs.watchFile` every second, because events do not always arrive with Docker Desktop.
+`GET /api/status` → the content, or `{ "state": "unknown" }`.
+
+### Icons and website (`routes/site.mjs`)
+
+| Route | |
+|---|---|
+| `GET /api/site` | `{ version, values, options: { presets, tokens, strings, icons: [{ id, label }] } }`, `values` is site.yaml as written |
+| `PUT /api/site` | `{ changes, version }` → `{ version, values, change }`. 422 `invalid` with `details.problems: [{ path, message }]` |
+| `GET /api/blocklist`, `PUT /api/blocklist` | `{ text, version, active }`; `{ text, version, active }` → the same with `change` |
+| `GET /api/favicon`, `PUT /api/favicon?type=svg` (raw), `DELETE /api/favicon` | |
+| `GET /api/modules` | `{ modules: [{ name, label, icon }] }` |
+| `GET /api/icons` | `{ icons: [{ id, use, label, icon, state: 'shown' \| 'hidden' \| 'off', problem? }], version }` in the order of the desktop |
+| `PUT /api/desktop` | `{ desktop: string[], hidden: string[], version }` → `{ version, change }` |
+| `POST /api/icons` | `{ id, use, label }` → `{ id, change }`. Creates everything that is needed so that the next build works |
+| `DELETE /api/icons/:id` | `{ change }`. Removes it from all lists in site.yaml first |
+
+### Modules (`routes/modules.mjs`)
+
+| Route | |
+|---|---|
+| `GET /api/icons/:id` | `{ id, use, version, values, page }`, `values` is config.yaml as written |
+| `POST /api/icons/:id/page` | `{ values }` → `{ page }` for values that are not saved yet |
+| `PUT /api/icons/:id` | `{ changes, version }` → `{ version, values, page, change }`. 422 `invalid` like above |
+
+### Documents (`routes/documents.mjs`)
+
+| Route | |
+|---|---|
+| `POST /api/preview` | `{ id, folder, text }` → `{ html }`, made with `renderMarkdown`. Addresses of images point to `/api/file` |
+| `GET /api/documents?id=&folder=` | `{ documents: [{ slug, path, header, folder: boolean }] }`, drafts too |
+| `GET /api/document?path=` | `{ header, body, version }`; texts without a header: `header: null` |
+| `PUT /api/document` | `{ path, changes, body, version }` → `{ version, change }` |
+| `POST /api/documents` | `{ id, folder, slug, header }` → `{ path, change }`, always as `slug/index.md` |
+| `POST /api/documents/rename`, `/delete` | `{ path, slug }`, `{ path }` → `{ change }` |
+
+## 2. How a module describes its settings
+
+1. **Nothing**: the form comes from `settings` in `module.mjs`
+2. **`admin.mjs`**: how the settings are shown. Types and limits stay in `module.mjs`
+3. **`admin.tsx`**: an own page
+
+`admin.mjs` runs in Node, again after every change in the form:
+
+```js
+// ctx: { id, lang, settings (with defaults, not saved yet), strings, listFiles(folder) }
+export default async ({ settings }) => ({
+  description: { en: '…', de: '…' },
+  sections: [{
+    title: { en: 'Background music', de: 'Hintergrundmusik' },
+    help: { en: '…', de: '…' },
+    collapsed: false,
+    fields: {
+      'background.enabled': { label: { en: '…', de: '…' }, help: { en: '…', de: '…' } },
+      'background.play': { widget: 'file', folder: 'files', show: settings.background.enabled },
+      'items.*.name': { label: 'Name' },               // fields of list entries
+    },
+  }],
+  files: [{ folder: 'files', title: '…', help: '…', accept: ['.mp3'], folders: true, view: 'list' }],  // or 'grid'
+  documents: [{ folder: 'posts', title: '…', header: { title: { type: 'text', required: true } }, body: true }],
+  texts: [{ file: 'content.md', title: '…' }],
+});
+```
+
+- Every text is a string or `{ en, de }`
+- Options of a field: `label`, `help`, `placeholder`, `show`, `widget`, `options: [{ value, label }]`, `step`, `unit`, `folder`
+- Widgets: `input`, `textarea`, `markdown`, `number`, `slider`, `switch`, `select`, `radio`, `link`, `date`, `icon`, `image`,
+  `file`, `color`, `tags`, `list`. Without one, the type decides
+- `header` uses the types of `settings`
+- Settings that `admin.mjs` does not mention appear in a last section "More". Unknown names or an error: the
+  automatic form is used, and `page.notice` says why
+
+New in `module.mjs`: every setting can have `label` and `help`, and there is the type `markdown` (becomes clean HTML,
+to be shown with `Html`).
+
+`page` is the finished description in the language of the request. Its types are in `admin/ui/types.ts`.
+
+`admin.tsx`:
+
+```tsx
+import { type AdminProps, SchemaForm, Files } from '@admin';
+export default function Admin({ id, values, page, change, save, saving, dirty, lang, api, toast }: AdminProps) { … }
+```
+
+It replaces the settings, files, documents and texts of the page. Name, icon and window stay. If it crashes, the normal
+page is shown with a notice. Import only from `@admin`, `react` and the own folder.
+
+## 3. Browser
+
+`admin/ui/`, React, built into `dist-admin/`. No imports from `src/`, except types and `src/style.css` variables that are copied.
+
+- **Pages**: every `admin/ui/pages/*/page.tsx` is found automatically and exports
+  `default { path: 'site', label: { en, de }, group: 'main' | 'content' | 'system', order: number, icon: string, component }`.
+  The address is `#/site`, and `#/icons/music` reaches the page `icons` as `rest: ['music']`. Props: `{ rest: string[] }`
+- **Texts**: each folder keeps its own: `const t = useTexts({ en: { save: 'Save' }, de: { save: 'Speichern' } })`, then `t.save`
+- **`@admin`** (`admin/ui/kit.tsx`) exports everything pages and modules may use: `api`, `ApiError`, `useApi`, `useTexts`, `useLang`,
+  `toast`, `confirmDialog`, `useUnsaved`, `Panel`, `Button`, `Notice`, `Field`, `SchemaForm`, all widgets, and later `Files`,
+  `MarkdownEditor`, `Documents`
+- **`api`**: `api.get(path)`, `api.post(path, body)`, `api.put(path, body)`, `api.delete(path)`, `api.upload(path, file, { overwrite, onProgress, signal })`.
+  Throws `ApiError { status, code, message, details }`. 401 shows the login without losing the page.
+  An answer with `change` starts watching `/api/status` until this change is online or has failed, and shows the result
+- **`SchemaForm`**: `{ sections, values, onChange(values), errors, fileRoot }`. It never drops values it does not know. `changesBetween(before, after)` makes the list for `PUT`
+- Saving is always a button (also Ctrl/Cmd+S), never automatic. Leaving with unsaved changes asks first. After 409 the user
+  chooses between loading the new version and overwriting
+- Style: retro look of the website with the colors of the preset `pink`. Class names start with the area (`form-`, `files-`, …).
+  Works at 360 px width, by keyboard and by touch (44 px). No inline scripts, no `<style>` without the nonce from
+  `<meta name="csp-nonce">`, no `data:` addresses
+- `npm run admin:ui` starts Vite with the invented answers of `admin/mock.mjs`. With `ADMIN_API=http://localhost:8081` it uses a real server

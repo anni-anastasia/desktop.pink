@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-admin
 out
 .dev
 .DS_Store
@@ -11,3 +12,7 @@ out
 # Media can be very large. Back these folders up separately.
 /configs/*/files/*
 !/configs/*/files/README.txt
+
+# Written by the admin panel after every change
+/configs/.changed
+.upload-*
