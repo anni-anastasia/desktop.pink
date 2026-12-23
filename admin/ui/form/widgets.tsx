@@ -6,17 +6,18 @@ import { useTexts } from '../lang';
 import type { FileEntry } from '../types';
 import { Button, Glyph, Loaded, type ControlProps } from '../ui';
 import { parseNumber } from './logic.mjs';
+import { Picture } from './Picture';
 
 const texts = {
   en: {
     on: 'On', off: 'Off', none: 'Nothing chosen', standard: 'Default', choose: 'Choose …', close: 'Close list', pick: 'Pick a color',
     up: 'Back', empty: 'No files here.', folder: 'Use this folder', files: 'Files', add: 'Add', remove: 'Remove', tag: 'New entry',
-    preview: 'Preview', iconHelp: 'A character like ♪, the name of a brand like github, or an image from configs/icons.', noNumber: 'This is not a number.',
+    noNumber: 'This is not a number.',
   },
   de: {
     on: 'An', off: 'Aus', none: 'Nichts gewählt', standard: 'Standard', choose: 'Auswählen …', close: 'Liste schließen', pick: 'Farbe wählen',
     up: 'Zurück', empty: 'Hier sind keine Dateien.', folder: 'Diesen Ordner nehmen', files: 'Dateien', add: 'Hinzufügen', remove: 'Entfernen', tag: 'Neuer Eintrag',
-    preview: 'Vorschau', iconHelp: 'Ein Zeichen wie ♪, der Name einer Marke wie github oder ein Bild aus configs/icons.', noNumber: 'Das ist keine Zahl.',
+    noNumber: 'Das ist keine Zahl.',
   },
 };
 
@@ -27,8 +28,8 @@ export interface WidgetProps<T = unknown> extends ControlProps {
   fallback?: T;
   placeholder?: string;
 }
-type TextProps = WidgetProps<string>;
-const str = (v: unknown) => (v == null || typeof v === 'object' ? '' : String(v));
+export type TextProps = WidgetProps<string>;
+export const str = (v: unknown) => (v == null || typeof v === 'object' ? '' : String(v));
 const hint = ({ placeholder, fallback }: { placeholder?: string; fallback?: unknown }) => placeholder ?? (str(fallback) || undefined);
 
 export interface InputProps extends TextProps { type?: HTMLInputTypeAttribute; autoComplete?: string; inputMode?: 'text' | 'numeric' | 'decimal' | 'url' | 'search'; maxLength?: number; name?: string; autoFocus?: boolean }
@@ -155,31 +156,6 @@ export function ColorInput({ value, onChange, fallback, placeholder, ...rest }: 
       <Input {...rest} value={value} fallback={fallback} placeholder={placeholder ?? fallback ?? '#rrggbb'} onChange={onChange} autoComplete="off" />
     </div>
   );
-}
-
-// Everything that is short enough is shown as a character. Names of brands and images are only checked by the server.
-const isCharacter = (v: string) => [...new Intl.Segmenter().segment(v)].length <= 2;
-export function IconInput({ value, onChange, fallback, ...rest }: TextProps) {
-  const t = useTexts(texts);
-  const shown = str(value || fallback);
-  const image = /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(shown);
-  return (
-    <>
-      <div className="row">
-        <span className="icon-preview" role="img" aria-label={t.preview}>
-          {image ? <Picture path={`icons/${shown}`} /> : <Glyph icon={{ text: !shown ? '▣' : isCharacter(shown) ? shown : '…' }} />}
-        </span>
-        <Input {...rest} value={value} fallback={fallback} onChange={onChange} autoComplete="off" />
-      </div>
-      <p className="help">{t.iconHelp}</p>
-    </>
-  );
-}
-
-const fileUrl = (path: string) => `/api/file?path=${encodeURIComponent(path)}`;
-function Picture({ path }: { path: string }) {
-  const [broken, setBroken] = useState('');
-  return broken === path ? <Glyph icon={{ text: '?' }} /> : <img src={fileUrl(path)} alt="" onError={() => setBroken(path)} />;
 }
 
 export interface FileProps extends TextProps {

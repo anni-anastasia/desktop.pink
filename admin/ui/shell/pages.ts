@@ -7,6 +7,8 @@ export interface Page {
   group: 'main' | 'content' | 'system';
   order: number;
   icon: string;
+  /** Not in the navigation. The page with this path is marked there instead. */
+  under?: string;
   component: ComponentType<{ rest: string[] }>;
 }
 

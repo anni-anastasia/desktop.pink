@@ -258,3 +258,18 @@ page is shown with a notice. Import only from `@admin`, `react` and the own fold
   Works at 360 px width, by keyboard and by touch (44 px). No inline scripts, no `<style>` without the nonce from
   `<meta name="csp-nonce">`, no `data:` addresses
 - `npm run admin:ui` starts Vite with the invented answers of `admin/mock.mjs`. With `ADMIN_API=http://localhost:8081` it uses a real server
+
+## 4. Who builds what in wave 2
+
+Everything here is there as a placeholder already, so nobody has to wait. Names, props and return values stay as they are.
+
+| Agent | Owns |
+|---|---|
+| 5 Modules | `admin/server/modules/` (`describeIcon`), `admin/server/routes/modules.mjs`, `admin/server/policy.mjs`, `admin/ui/pages/icons/`, `modules/*/admin.*`, `label`/`help` in `modules/*/module.mjs`, `scripts/new-module.mjs`, `scripts/templates/`, `generator/new-module.test.mjs` |
+| 6 Site | `admin/server/routes/site.mjs` and helpers in `admin/server/site/`, `admin/ui/pages/site/`, `pages/desktop/`, `pages/overview/`, `admin/ui/form/IconInput.tsx` |
+| 7 Content | `admin/server/routes/documents.mjs`, `routes/files.mjs`, `admin/ui/editor/`, `admin/ui/files/`, `admin/ui/form/Markdown.tsx`, `FileInput`/`ImageInput` in `form/widgets.tsx`, `admin/ui/pages/history/` |
+
+- Addresses: `#/desktop` is the list of icons, `#/icons/<id>` the page of one (`under: 'desktop'`, so not in the navigation),
+  `#/icons/<id>/<folder>/<slug>` an open document
+- Own styles are in a `.css` file next to the component that imports it. `admin/ui/style.css` is for everybody and is not changed
+- `admin/mock.mjs` is not extended. Use the real server with a copy of `configs/`, see `npm run admin:try`

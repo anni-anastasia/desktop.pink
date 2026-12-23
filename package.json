@@ -7,6 +7,7 @@
     "dev": "vite",
     "admin": "npm run build:admin && node admin/server/main.mjs serve",
     "admin:ui": "vite --config admin/vite.config.ts",
+    "admin:try": "node admin/try.mjs",
     "new-module": "node scripts/new-module.mjs",
     "build": "tsc --noEmit && vite build && node scripts/licenses.mjs",
     "build:admin": "tsc --noEmit && vite build --config admin/vite.config.ts && node scripts/licenses.mjs dist-admin",

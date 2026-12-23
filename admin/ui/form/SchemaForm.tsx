@@ -2,11 +2,12 @@ import { useRef, type ComponentType, type ReactNode } from 'react';
 import { useTexts } from '../lang';
 import type { FieldInfo, Path, Problem, SectionInfo, Values, Widget } from '../types';
 import { Field, Notice, Panel, type ControlProps } from '../ui';
+import { IconInput } from './IconInput';
 import { ListInput } from './ListInput';
 import { entryTitle, getAt, hasProblem, isMap, keyOf, newEntry, placeProblems, setAt, type Placed } from './logic.mjs';
 import { MarkdownInput } from './Markdown';
 import {
-  ColorInput, DateInput, FileInput, IconInput, ImageInput, Input, LinkInput, NumberInput, Radio, Select, Slider, Switch, TagsInput, Textarea,
+  ColorInput, DateInput, FileInput, ImageInput, Input, LinkInput, NumberInput, Radio, Select, Slider, Switch, TagsInput, Textarea,
 } from './widgets';
 
 const texts = {

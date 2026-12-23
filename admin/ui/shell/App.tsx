@@ -110,14 +110,14 @@ function Shell({ pages }: { pages: Page[] }) {
       <div className="shell-body">
         <nav id="nav" className={`shell-nav ${menu ? 'open' : ''}`} aria-label={t.nav}>
           {GROUPS.map((g) => {
-            const list = pages.filter((p) => p.group === g);
+            const list = pages.filter((p) => p.group === g && !p.under);
             return list.length > 0 && (
               <div key={g} role="group" aria-labelledby={`nav-${g}`}>
                 <div className="nav-head" id={`nav-${g}`}>{t[g]}</div>
                 <ul>
                   {list.map((p) => (
                     <li key={p.path}>
-                      <a href={href(p.path)} aria-current={p === page ? 'page' : undefined} onClick={() => setMenu(false)}>
+                      <a href={href(p.path)} aria-current={p === page ? 'page' : p.path === page?.under ? 'true' : undefined} onClick={() => setMenu(false)}>
                         <span className="nav-icon" aria-hidden="true">{p.icon}</span>{p.label[lang]}
                       </a>
                     </li>
