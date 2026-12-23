@@ -2,7 +2,9 @@ name: desktop-pink
 
 services:
   desktop:
-    build: .
+    build:
+      context: .
+      target: site
     image: desktop.pink:local
     restart: unless-stopped
     ports:
@@ -24,6 +26,47 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+  # The admin panel: http://localhost:8081. The first password is in its log: docker compose logs admin
+  # Forgotten? docker compose run --rm admin reset-password
+  admin:
+    build:
+      context: .
+      target: admin
+    image: desktop.pink-admin:local
+    # ADMIN=0 in .env switches the panel off.
+    scale: ${ADMIN:-1}
+    restart: unless-stopped
+    # Reachable from the whole network. Only on this computer: "127.0.0.1:${ADMIN_PORT:-8081}:8081"
+    ports:
+      - "${ADMIN_PORT:-8081}:8081"
+    # Must be the owner of configs/ and admin-data/, because the panel writes there. If "id -u" and "id -g" do not
+    # both show 1000, write them into .env: ADMIN_USER=1001:1001
+    user: "${ADMIN_USER:-1000:1000}"
+    volumes:
+      - ./configs:/content
+      - ./admin-data:/data
+      # Only for the result of the last build.
+      - site:/site:ro
+    # No env_file here: the keys of the modules are none of its business.
+    environment:
+      MAX_UPLOAD_MB: "${MAX_UPLOAD_MB:-2048}"
+      # "true" behind a reverse proxy, so that failed logins are counted for the real address.
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
+    # Not in the network of the website.
+    networks:
+      - admin
+    read_only: true
+    # Small on purpose, uploads are written directly to configs/.
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  admin:
 
 volumes:
   site:

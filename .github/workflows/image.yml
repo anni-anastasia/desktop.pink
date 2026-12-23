@@ -27,8 +27,15 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/metadata-action@v6
+        id: meta-admin
+        with:
+          images: ghcr.io/${{ github.repository }}-admin
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
       # Build metadata contains the mail address of whoever pushed the tag.
-      # Keep it out of the public log and the image.
+      # Keep it out of the public log and the images.
       - uses: docker/build-push-action@v7
         env:
           BUILDX_METADATA_PROVENANCE: disabled
@@ -36,8 +43,22 @@ jobs:
           DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
+          target: site
           provenance: false
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      - uses: docker/build-push-action@v7
+        env:
+          BUILDX_METADATA_PROVENANCE: disabled
+          DOCKER_BUILD_SUMMARY: false
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: .
+          target: admin
+          provenance: false
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-admin.outputs.tags }}
+          labels: ${{ steps.meta-admin.outputs.labels }}

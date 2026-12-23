@@ -13,18 +13,72 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Build the image (runs all tests)
+      - name: The admin panel writes as the owner of the files
+        run: echo "ADMIN_USER=$(id -u):$(id -g)" >> "$GITHUB_ENV"
+      - name: Build the images (runs all tests)
         run: docker compose build
-      - name: Start the starter website
+      - name: Start the starter website and the admin panel
         run: |
           docker compose up -d
           for i in $(seq 30); do
-            curl -fs http://localhost:8080/about | grep -q 'id="boot"' && exit 0
+            if curl -fs http://localhost:8080/about | grep -q 'id="boot"' \
+              && curl -fs http://localhost:8081/api/session | grep -q '"state"'; then exit 0; fi
             sleep 1
           done
+          docker compose ps -a
           docker compose logs
           exit 1
       - name: Private files are not reachable
         run: |
           mkdir -p configs/_private && echo test > configs/_private/blocklist.txt
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/_private/blocklist.txt)" = 404
+      - name: The public port knows nothing about the admin panel
+        run: |
+          for p in /api/session /admin /admin/ /status.json /admin-data /admin-data/auth.json; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8080$p")"
+            echo "$p $code"
+            test "$code" = 404
+          done
+      - name: The public image contains no admin code
+        run: |
+          # node_modules is left out, simple-icons has brands with "admin" in their name.
+          found="$(docker run --rm --entrypoint sh desktop.pink:local -c \
+            "find /app -path /app/node_modules -prune -o -iname '*admin*' -print; \
+             grep -rlE 'api/session|desktop_pink_admin' /app/dist /app/modules /app/generator || true")"
+          echo "$found"
+          test -z "$found"
+          # The other image has everything it needs.
+          docker run --rm --entrypoint sh desktop.pink-admin:local -c \
+            'test -f /app/admin/server/main.mjs && test -s /app/dist-admin/licenses.txt'
+      - name: The website cannot write to configs
+        run: docker compose exec -T --user "$ADMIN_USER" desktop touch /content/x 2>&1 | grep 'Read-only file system'
+      - name: The first password is in the log
+        run: docker compose logs admin | grep -q 'Password for the admin panel'
+      - name: Requests from other websites are rejected
+        run: |
+          login() { curl -s -w ' %{http_code}' -H 'Content-Type: application/json' -d '{"password":"wrong"}' "$@" http://localhost:8081/api/login; }
+          login | tee /dev/stderr | grep 'bad_origin.* 403$'
+          login -H 'Origin: http://localhost:8080' | tee /dev/stderr | grep 'bad_origin.* 403$'
+          login -H 'Origin: http://localhost:8081' | tee /dev/stderr | grep 'wrong_password.* 401$'
+      - name: A change of the admin container appears on the website
+        run: |
+          docker compose exec -T admin sh -c 'echo "Hello from CI" >> /content/about/content.md && echo ci-1 > /content/.changed'
+          for i in $(seq 30); do
+            status="$(docker compose exec -T admin cat /site/status.json)"
+            if echo "$status" | grep '"change":"ci-1"' | grep -q '"state":"ok"'; then
+              echo "$status"
+              curl -fs http://localhost:8080/about | grep -q 'Hello from CI'
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "$status"
+          docker compose logs
+          exit 1
+      - name: A new password can be set
+        run: docker compose run --rm -T admin reset-password | grep -q 'Password for the admin panel'
+      - name: The admin panel can be switched off
+        run: |
+          ADMIN=0 docker compose up -d
+          test -z "$(docker compose ps -q admin)"
+          curl -fs -o /dev/null http://localhost:8080/about
