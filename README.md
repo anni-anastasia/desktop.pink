@@ -396,7 +396,7 @@ These file types are published next to a post or text: `png` `jpg` `webp` `gif` 
 ## Your own modules
 
 ```bash
-npm ci                              # once, needs Node.js 22.9 or newer
+npm ci                              # once, needs Node.js 22.12 or newer
 npm run new-module my-thing         # or with -- --api or -- --game at the end
 npm run dev                         # shows your changes immediately
 ```
@@ -640,7 +640,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   desktop.pink:local build --out /out
 ```
 
-The finished website is in `out/`. Without Docker, use Node.js 22.9 or newer:
+The finished website is in `out/`. Without Docker, use Node.js 22.12 or newer:
 
 ```bash
 npm ci && npm run build
@@ -765,7 +765,7 @@ No, it only looks like one.
 
 ## Development
 
-You need Node.js 22.9 or newer.
+You need Node.js 22.12 or newer.
 
 ```bash
 npm ci
