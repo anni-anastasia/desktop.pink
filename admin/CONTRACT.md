@@ -167,6 +167,10 @@ with `fs.watchFile` every second, because events do not always arrive with Docke
 | `POST /api/icons/:id/page` | `{ values }` → `{ page }` for values that are not saved yet |
 | `PUT /api/icons/:id` | `{ changes, version }` → `{ version, values, page, change }`. 422 `invalid` like above |
 
+Paths in `changes` and `problems` start at the top of the file: `['settings', 'intro']`. The paths of fields in `page` start below
+`settings` (`problemsBelow` converts them). Values of the widget `image` are relative to the folder of the icon, those of `file` to
+`folder`.
+
 ### Documents (`routes/documents.mjs`)
 
 | Route | |
@@ -238,7 +242,7 @@ page is shown with a notice. Import only from `@admin`, `react` and the own fold
   The address is `#/site`, and `#/icons/music` reaches the page `icons` as `rest: ['music']`. Props: `{ rest: string[] }`
 - **Texts**: each folder keeps its own: `const t = useTexts({ en: { save: 'Save' }, de: { save: 'Speichern' } })`, then `t.save`
 - **`@admin`** (`admin/ui/kit.tsx`) exports everything pages and modules may use: `api`, `ApiError`, `useApi`, `useTexts`, `useLang`,
-  `toast`, `confirmDialog`, `useUnsaved`, `Panel`, `Button`, `Notice`, `Field`, `SchemaForm`, all widgets, and later `Files`,
+  `toast`, `confirmDialog`, `useUnsaved`, `Panel`, `Button`, `Notice`, `Field`, `SchemaForm`, all widgets, `useDraft` with `SaveBar` (load, edit, save, 409, 422), and later `Files`,
   `MarkdownEditor`, `Documents`
 - **`api`**: `api.get(path)`, `api.post(path, body)`, `api.put(path, body)`, `api.delete(path)`, `api.upload(path, file, { overwrite, onProgress, signal })`.
   Throws `ApiError { status, code, message, details }`. 401 shows the login without losing the page.
