@@ -4,14 +4,19 @@
   "version": "0.1.2",
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "new-module": "node scripts/new-module.mjs",
     "build": "tsc --noEmit && vite build && node scripts/licenses.mjs",
-    "test": "node --test generator/*.test.mjs",
-    "demo": "npm run build && node generator/cli.mjs build --content starter/content --out out && vite preview --outDir out"
+    "test": "node --test \"generator/*.test.mjs\" \"modules/*/*.test.mjs\"",
+    "demo": "npm run build && node --env-file-if-exists=.env generator/cli.mjs build --out out && vite preview --outDir out"
   },
   "dependencies": {
     "chokidar": "^6.0.1",
+    "fflate": "^0.8.4",
     "marked": "^18.4.4",
+    "music-metadata": "^13.6.5",
     "sanitize-html": "^2.19.0",
+    "sharp": "^0.35.6",
     "simple-icons": "^16.41.0",
     "yaml": "^2.9.1"
   },
@@ -32,7 +37,7 @@
     "desktop.pink": "generator/cli.mjs"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.9"
   },
   "repository": {
     "type": "git",

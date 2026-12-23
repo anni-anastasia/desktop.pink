@@ -18,8 +18,10 @@ const { positionals: [command], values } = parseArgs({
 });
 const env = process.env;
 const cfg = {
-  contentDir: path.resolve(values.content ?? env.CONTENT_DIR ?? 'content'),
+  contentDir: path.resolve(values.content ?? env.CONTENT_DIR ?? 'configs'),
+  modulesDir: path.resolve(env.MODULES_DIR ?? path.join(app, 'modules')),
   shellDir: path.resolve(env.SHELL_DIR ?? path.join(app, 'dist')),
+  url: env.SITE_URL || undefined, // replaces the address in site.yaml
 };
 const outDir = path.resolve(values.out ?? env.OUT_DIR ?? 'out');
 
@@ -50,6 +52,17 @@ if (command === 'build') {
 
 async function serve() {
   const statusFile = env.STATUS_FILE ?? '/tmp/status';
+  // nginx.conf includes this file. It names the hosts that modules may contact from the browser.
+  const cspFile = env.CSP_FILE ?? '/tmp/csp.conf';
+  const csp = (hosts) => `add_header Content-Security-Policy "${[
+    "default-src 'self'", `connect-src ${["'self'", ...hosts].join(' ')}`, "img-src 'self' https:", "media-src 'self' https:",
+    "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'self'",
+  ].join('; ')}" always;\n`;
+  let policy = csp([]);
+  await fs.writeFile(cspFile, policy);
+  let nginx;
+  let refreshTimer;
+  let refresh = null;
   const t = messages(await detectLang(cfg.contentDir));
   await placeholder(outDir, t.waiting);
 
@@ -59,6 +72,12 @@ async function serve() {
       const r = await publish(cfg, outDir);
       if (r.base) r.warnings.push(r.t.subpath(r.base));
       reportSuccess(r);
+      refresh = r.refresh;
+      if (csp(r.connect) !== policy) {
+        policy = csp(r.connect);
+        await fs.writeFile(cspFile, policy);
+        nginx?.kill('SIGHUP');
+      }
     } catch (e) {
       status = 'error';
       const now = messages(await detectLang(cfg.contentDir));
@@ -66,6 +85,9 @@ async function serve() {
       log(now.error, now.kept);
     }
     await fs.writeFile(statusFile, status);
+    // Modules with data from an API are built again after some time.
+    clearTimeout(refreshTimer);
+    if (refresh) refreshTimer = setTimeout(trigger, Math.min(refresh, 1440) * 60_000);
   }
 
   let timer;
@@ -100,7 +122,7 @@ async function serve() {
     trigger();
   });
 
-  const nginx = spawn('nginx', ['-e', 'stderr', '-c', env.NGINX_CONF ?? path.join(app, 'nginx.conf')], { stdio: 'inherit' });
+  nginx = spawn('nginx', ['-e', 'stderr', '-c', env.NGINX_CONF ?? path.join(app, 'nginx.conf')], { stdio: 'inherit' });
   nginx.on('error', (e) => { log(t.error, e.message); process.exit(1); });
   nginx.on('exit', (code) => process.exit(code ?? 0));
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => nginx.kill('SIGQUIT'));

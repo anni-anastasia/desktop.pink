@@ -60,6 +60,8 @@ export function Window({ win, title, active, mobile, view, strings, dispatch, ch
       <div
         className="titlebar"
         onPointerDown={start('move')}
+        // Moving a window must not take the keyboard away from its content, for example from a game.
+        onMouseDown={(e) => { if (e.currentTarget.parentElement?.contains(document.activeElement)) e.preventDefault(); }}
         onDoubleClick={(e) => {
           if (!mobile && !(e.target as HTMLElement).closest('button')) dispatch({ type: 'toggleMax', id });
         }}

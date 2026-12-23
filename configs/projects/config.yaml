@@ -1,0 +1,14 @@
+label: Projects
+
+settings:
+  # Shown in this order. Only "name" is required.
+  items:
+    - name: My first project
+      url: https://example.org
+      description: One sentence about what it does.
+      tags: [web, hobby]
+
+    - name: Home server
+      description: Projects without a link work too.
+      tags: [selfhosting]
+      icon: docker

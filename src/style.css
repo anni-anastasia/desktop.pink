@@ -149,32 +149,47 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 .statusline{display:flex;justify-content:space-between;font-size:12px;margin-bottom:10px}
 .tags{color:var(--soft);font-size:11px;margin-top:3px}
 
-.proj{
-  display:flex;gap:12px;align-items:flex-start;
-  padding:9px 10px;margin-bottom:8px;
-  border:1px solid var(--line);
-  background:color-mix(in srgb,var(--raised) 50%,transparent);
-}
-.proj .glyph{color:var(--accent);font-size:15px;line-height:1.4}
-.proj .name{font-weight:600}
-.proj .desc{color:var(--muted);font-size:12px}
-
-.social-row{
-  display:flex;gap:12px;align-items:center;
-  padding:8px 10px;margin-bottom:6px;
-  border:1px solid var(--line);
-}
-.win-content a.social-row,.win-content a.file{color:var(--text);border-bottom:1px solid var(--line)}
-.win-content a.social-row:hover,.win-content a.file:hover{border-color:var(--accent);background:var(--hover)}
-.social-row .glyph{color:var(--accent);width:20px;flex:none;text-align:center}
-.social-row .handle{min-width:0}
+.win-content a.file{color:var(--text);border-bottom:1px solid var(--line)}
+.win-content a.file:hover{border-color:var(--accent);background:var(--hover)}
+/* Shared by modules: a row in a list of files, a button, an input */
 .file{display:flex;gap:12px;align-items:flex-start;padding:9px 10px;margin-bottom:6px;border:1px solid var(--line)}
 .file .glyph{color:var(--accent)}
 .file-main{flex:1;min-width:0}
 .file .name{display:block;font-weight:600}
 .file .desc{display:block;color:var(--muted);font-size:12px}
 .file time{color:var(--soft);font-size:12px;white-space:nowrap}
-.social-row .net{font-family:var(--font-display);font-size:9px;letter-spacing:1px;color:var(--muted);width:96px;flex:none}
+
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-width:32px;min-height:32px;padding:4px 10px;
+  font-size:12px;line-height:1;
+  color:var(--text);background:var(--raised);
+  border:2px solid;
+  border-color:var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+}
+.btn:hover{color:var(--accent-light)}
+.btn:active,.btn[aria-pressed="true"]{border-color:var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);background:var(--surface);color:var(--accent-light)}
+.btn:disabled{opacity:.5;cursor:default}
+
+/* ---------- File browser (src/FileBrowser.tsx) ---------- */
+.files-path{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.crumb{color:var(--muted);font-size:12px;padding:4px 2px;text-align:left}
+.crumb:hover{color:var(--accent-light)}
+.files-list,.files-grid{list-style:none}
+.files-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.entry{display:flex;align-items:center;gap:12px;width:100%;padding:7px 10px;text-align:left;border:1px solid transparent}
+.entry:hover{border-color:var(--accent);background:var(--hover)}
+.entry.current{color:var(--accent-light);background:var(--raised);border-color:var(--line)}
+.entry .glyph{flex:none;width:20px;text-align:center;color:var(--accent)}
+.entry img{flex:none;width:34px;height:34px;object-fit:cover}
+.entry-main{flex:1;min-width:0}
+.entry .name{display:block}
+.entry .desc{display:block;color:var(--muted);font-size:12px}
+.entry-extra{color:var(--soft);font-size:12px;white-space:nowrap}
+.files-grid .entry{flex-direction:column;height:100%;gap:6px;padding:6px;border-color:var(--line);text-align:center}
+.files-grid .entry img,.files-grid .entry .glyph{display:grid;place-items:center;width:100%;height:96px;font-size:30px;background:var(--panel)}
+.files-grid .entry .entry-main{flex:none;width:100%;font-size:11px}
 
 /* ---------- Taskbar ---------- */
 .taskbar{
@@ -218,6 +233,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   color:var(--accent-light);
 }
 .tray{
+  flex:none;
   margin-left:auto;
   display:flex;align-items:center;gap:10px;
   padding:6px 12px;
@@ -300,9 +316,11 @@ article .prose{font-size:14px;line-height:1.7;max-width:72ch}
   .tbtn{width:44px;height:44px;font-size:18px}
   .win-content{font-size:15px}
   article .prose{font-size:16px}
-  .social-row,.startmenu button,.startmenu a{min-height:48px}
+  .startmenu button,.startmenu a{min-height:48px}
   .icon .label{font-size:10px}
-  .startbtn,.taskbtn{min-height:44px}
+  .startbtn,.taskbtn,.btn{min-height:44px}
+  .btn{min-width:44px}
+  .entry{min-height:48px}
   .taskbuttons{overflow-x:auto;scrollbar-width:none}
   .taskbtn{max-width:120px;flex:none}
   .tray{padding:6px 8px}

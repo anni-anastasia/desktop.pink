@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildTo, placeholder, publish } from './build.mjs';
 import { renderMarkdown } from './markdown.mjs';
 import { MESSAGE_SETS, UI } from './messages.mjs';
 import { contrast, loadTheme, PRESETS } from './theme.mjs';
 
+const MODULES = fileURLToPath(new URL('../modules', import.meta.url));
 const SITE = 'title: T\nurl: https://example.org\n';
 const doc = (head, body = '') => `---\n${head}\n---\n${body}\n`;
 
@@ -19,15 +21,19 @@ async function setup(files = {}) {
   };
   const all = {
     'content/site.yaml': SITE,
-    'content/pages/about.md': doc('title: About', 'Hello'),
-    'content/blog/one/index.md': doc('title: One\ndate: 2026-01-02', '![b](pic.png)'),
-    'content/blog/one/pic.png': 'x',
+    'content/about/config.yaml': 'use: text\nlabel: About\n',
+    'content/about/content.md': 'Hello',
+    'content/projects/config.yaml': 'label: Projects\n',
+    'content/socials/config.yaml': 'label: Links\n',
+    'content/blog/config.yaml': 'label: Blog\n',
+    'content/blog/posts/one/index.md': doc('title: One\ndate: 2026-01-02', '![b](pic.png)'),
+    'content/blog/posts/one/pic.png': 'x',
     'shell/index.html': '<html lang="en"><head><!--head--><script src="./assets/a.js"></script></head><body><!--boot--><!--fallback--></body></html>',
     ...files,
   };
   for (const [f, text] of Object.entries(all)) if (text !== null) await put(f, text);
   const dist = path.join(root, 'dist');
-  const cfg = { contentDir: path.join(root, 'content'), shellDir: path.join(root, 'shell') };
+  const cfg = { contentDir: path.join(root, 'content'), shellDir: path.join(root, 'shell'), modulesDir: MODULES };
   const at = (f) => path.join(dist, 'current', f);
   return {
     root, dist, cfg, put,
@@ -50,7 +56,7 @@ async function everything(dir) {
 test('builds pages, post, assets, feed, sitemap and favicon', async () => {
   const s = await setup();
   const r = await s.run();
-  assert.deepEqual([r.windows, r.posts, r.terms, r.warnings], [4, 1, null, []]);
+  assert.deepEqual([r.windows, r.pages, r.terms, r.warnings], [4, 1, null, []]);
   const html = await s.out('blog/one/index.html');
   assert.match(html, /og:title" content="One – T"/);
   assert.match(html, /src="\/blog\/one\/pic\.png"/);
@@ -62,15 +68,16 @@ test('builds pages, post, assets, feed, sitemap and favicon', async () => {
 });
 
 test('minimal website: only site.yaml', async () => {
-  const s = await setup({ 'content/pages/about.md': null, 'content/blog/one/index.md': null, 'content/blog/one/pic.png': null });
+  const s = await setup();
+  for (const f of ['about', 'projects', 'socials', 'blog']) await fs.rm(path.join(s.root, 'content', f), { recursive: true });
   await s.run();
-  assert.deepEqual((await s.boot()).site.apps.map((a) => a.id), ['projects', 'socials', 'blog']);
+  assert.deepEqual((await s.boot()).site.apps.map((a) => a.id), []);
 });
 
 test('address with a path applies to all internal links', async () => {
   const s = await setup({
     'content/site.yaml': 'title: T\nurl: https://example.org/me/\n',
-    'content/pages/about.md': doc('title: About', '[x](/blog) ![p](p.png)'),
+    'content/about/content.md': '[x](/blog) ![p](p.png)',
   });
   await s.run();
   for (const f of ['index.html', 'about/index.html', 'blog/one/index.html', '404.html']) {
@@ -83,9 +90,11 @@ test('address with a path applies to all internal links', async () => {
 
 test('drafts and _private never appear in the result', async () => {
   const s = await setup({
-    'content/blog/hush/index.md': doc('title: Hush\ndate: 2026-01-03\ndraft: true', 'hush'),
-    'content/blog/hush/hush.png': 'x',
-    'content/pages/hush2.md': doc('title: Hush\ndraft: true'),
+    'content/blog/posts/hush/index.md': doc('title: Hush\ndate: 2026-01-03\ndraft: true', 'hush'),
+    'content/blog/posts/hush/hush.png': 'x',
+    'content/hush2/config.yaml': 'use: text\nenabled: false\nlabel: Hush\n',
+    'content/hush2/content.md': 'hush',
+    'content/about/_hush.png': 'x',
     'content/_private/hush.txt': 'hush',
     'content/_private/hush.png': 'x',
   });
@@ -98,7 +107,7 @@ test('drafts and _private never appear in the result', async () => {
 });
 
 test('a typo in draft does not publish by accident', async () => {
-  const s = await setup({ 'content/blog/x.md': doc('title: X\ndate: 2026-01-01\ndraft: yep') });
+  const s = await setup({ 'content/blog/posts/x.md': doc('title: X\ndate: 2026-01-01\ndraft: yep') });
   await assert.rejects(s.run(), /draft: must be true or false/);
 });
 
@@ -106,14 +115,15 @@ test('errors keep the last version online and name file and line', async () => {
   const s = await setup();
   await s.run();
   const before = await s.out('index.html');
-  await s.put('content/socials.yaml', '- name: A\n  url: https://a.example\n\n - name: B\n   url: https://b.example\n');
-  await assert.rejects(s.run(), (e) => /^socials\.yaml, line 4: /.test(e.problems[0]) && /exactly below/.test(e.problems[1]));
-  await s.put('content/socials.yaml', '');
-  await assert.rejects(s.run(), /socials\.yaml: file is empty/);
-  await s.put('content/socials.yaml', '# only a comment\n');
+  const file = 'content/socials/config.yaml';
+  await s.put(file, 'settings:\n  items:\n    - name: A\n      url: https://a.example\n\n     - name: B\n       url: https://b.example\n');
+  await assert.rejects(s.run(), (e) => /^socials\/config\.yaml, line \d+: /.test(e.problems[0]) && /exactly below/.test(e.problems[1]));
+  await s.put(file, '');
+  await assert.rejects(s.run(), /socials\/config\.yaml: file is empty/);
+  await s.put(file, '# only a comment\n');
   await s.run();
-  await s.put('content/pages/about.md', '---\ntitle: "x\n---\n');
-  await assert.rejects(s.run(), /pages\/about\.md, line/);
+  await s.put('content/blog/posts/x.md', '---\ntitle: "x\n---\n');
+  await assert.rejects(s.run(), /posts\/x\.md, line/);
   assert.equal(await s.out('index.html'), before);
 });
 
@@ -131,7 +141,7 @@ for (const [name, body] of [['text', 'A FORBIDDEN word'], ['formatting', 'for**b
   test(`blocklist: ${name}`, async () => {
     const s = await setup({ 'content/site.yaml': `${SITE}blocklist: _private/list.txt\n`, 'content/_private/list.txt': '# note\nforbidden\n' });
     assert.equal((await s.run()).terms, 1);
-    await s.put('content/blog/two.md', doc('title: Two\ndate: 2026-02-02', body));
+    await s.put('content/blog/posts/two.md', doc('title: Two\ndate: 2026-02-02', body));
     await assert.rejects(s.run(), /Blocklist: "forbidden"/);
     assert.equal(await s.has('blog/two/index.html'), false);
   });
@@ -139,7 +149,7 @@ for (const [name, body] of [['text', 'A FORBIDDEN word'], ['formatting', 'for**b
 
 test('blocklist: file names count, and a missing list blocks publishing', async () => {
   const s = await setup({
-    'content/site.yaml': `${SITE}blocklist: _private/list.txt\n`, 'content/_private/list.txt': 'forbidden\n', 'content/blog/one/forbidden.png': 'x',
+    'content/site.yaml': `${SITE}blocklist: _private/list.txt\n`, 'content/_private/list.txt': 'forbidden\n', 'content/blog/posts/one/forbidden.png': 'x',
   });
   await assert.rejects(s.run(), /Blocklist/);
   await fs.rm(path.join(s.root, 'content/_private/list.txt'));
@@ -150,22 +160,23 @@ test('scripts are removed, embedded JSON stays intact', async () => {
   const html = renderMarkdown('<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[a](javascript:alert(1))');
   assert.match(html, /<a>a<\/a>/);
   assert.doesNotMatch(html, /script|onerror/);
-  const s = await setup({ 'content/blog/x.md': doc('title: "</script><b>$&"\ndate: 2026-01-01', '`</script>`') });
+  const s = await setup({ 'content/blog/posts/x.md': doc('title: "</script><b>$&"\ndate: 2026-01-01', '`</script>`') });
   await s.run();
-  assert.equal((await s.boot('blog/x/index.html')).post.title, '</script><b>$&');
+  assert.equal((await s.boot('blog/x/index.html')).site.apps.find((a) => a.id === 'blog').routes.find((r) => r.path === 'x').title, '</script><b>$&');
+  assert.match((await s.boot('blog/x/index.html')).page.data.html, /<code>/);
 });
 
 test('invalid links, dates, names and windows are reported together', async () => {
   const s = await setup({
-    'content/site.yaml': `${SITE}desktop: [about, nope]\n`,
-    'content/socials.yaml': '- name: A\n  url: javascript:alert(1)\n',
-    'content/blog/Bad Name.md': doc('title: X\ndate: 2026-02-01'),
-    'content/blog/x.md': doc('title: X\ndate: 2026-02-31'),
-    'content/pages/blog.md': doc('title: X'),
+    'content/site.yaml': `${SITE}desktop: [about, socials, blog, nope]\n`,
+    'content/socials/config.yaml': 'settings:\n  items:\n    - name: A\n      url: javascript:alert(1)\n',
+    'content/blog/posts/Bad Name.md': doc('title: X\ndate: 2026-02-01'),
+    'content/blog/posts/x.md': doc('title: X\ndate: 2026-02-31'),
+    'content/media/config.yaml': 'use: text\n',
   });
   await assert.rejects(s.run(), (e) => {
     const all = e.problems.join('\n');
-    for (const part of ['nope', 'socials.yaml: A', 'Bad Name', 'x.md: "date"', 'reserved']) assert.ok(all.includes(part), part);
+    for (const part of ['nope', 'items: A: url', 'Bad Name', 'x.md: "date"', 'reserved']) assert.ok(all.includes(part), part);
     return true;
   });
 });
@@ -173,16 +184,9 @@ test('invalid links, dates, names and windows are reported together', async () =
 test('desktop: order, labels, links and icon types', async () => {
   const s = await setup({
     'content/icons/me.png': 'x',
-    'content/site.yaml': `${SITE}desktop:
-  - id: about
-    label: Me
-    icon: me.png
-  - blog
-  - link: https://example.net
-    label: Out
-    icon: github
-start_windows: [blog]
-`,
+    'content/site.yaml': `${SITE}desktop: [about, blog, out]\nstart_windows: [blog]\n`,
+    'content/about/config.yaml': 'use: text\nlabel: Me\nicon: me.png\n',
+    'content/out/config.yaml': 'use: link\nlabel: Out\nicon: github\nsettings:\n  url: https://example.net\n',
   });
   const r = await s.run();
   const { site } = await s.boot();
@@ -191,7 +195,9 @@ start_windows: [blog]
   assert.ok(site.apps[2].icon.path);
   assert.deepEqual(site.startWindows, ['blog']);
   assert.ok(await s.has('media/icons/me.png'));
-  assert.deepEqual(r.warnings, []);
+  assert.equal(site.apps[2].url, 'https://example.net');
+  assert.equal(await s.has('out/index.html'), false);
+  assert.match(r.warnings.join('\n'), /projects: not listed/);
 });
 
 test('theme: presets are readable, overrides work, mistakes are reported', async () => {

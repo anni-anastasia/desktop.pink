@@ -1,4 +1,0 @@
-# This file is never published. One term per line, upper and lower case do not matter.
-# If a term appears anywhere on the website (also as part of a word or in a file name),
-# nothing is published and the last version stays online.
-# The contents of images and PDFs are not checked.

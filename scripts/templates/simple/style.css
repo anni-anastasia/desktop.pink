@@ -1,0 +1,6 @@
+.__CLASS__-item{
+  padding:9px 10px;margin-bottom:8px;
+  border:1px solid var(--line);
+  background:color-mix(in srgb,var(--raised) 50%,transparent);
+}
+.__CLASS__-item div{color:var(--muted);font-size:12px}

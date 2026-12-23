@@ -1,8 +1,9 @@
 node_modules
 dist
 out
-starter
-my-desktop
+.dev
+configs
 docs
+.env
 .git
 .github

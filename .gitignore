@@ -1,7 +1,13 @@
 node_modules
 dist
 out
-.env
+.dev
+.DS_Store
 
-# Your own copy of starter/ (see README)
-/my-desktop
+# Keys for modules, and lists that must stay private
+.env
+/configs/_private
+
+# Media can be very large. Back these folders up separately.
+/configs/*/files/*
+!/configs/*/files/README.txt

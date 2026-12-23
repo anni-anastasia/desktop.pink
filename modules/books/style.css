@@ -1,0 +1,50 @@
+.books-resume{display:flex;width:100%;margin-bottom:12px}
+.books-resume-text{flex:1;min-width:0;text-align:left;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.books-shelf .files-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+.books-shelf .files-grid .entry{justify-content:flex-start}
+.books-shelf .files-grid .entry img,.books-shelf .files-grid .entry .glyph{height:170px;object-fit:contain}
+.books-mark{display:block;color:var(--accent-light)}
+
+/* The negative margins cover the padding of the window. */
+.books-bar{
+  position:sticky;top:-16px;z-index:2;
+  display:flex;align-items:center;gap:6px;
+  margin:-16px -18px 16px;padding:8px 10px;
+  background:var(--panel);border-bottom:1px solid var(--line);
+}
+.books-bar .btn{flex:none;padding:4px 6px}
+.books-where{flex:1;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.books-percent{flex:none;font-size:12px;color:var(--soft)}
+.books-panel{
+  position:absolute;left:0;right:0;top:100%;
+  max-height:max(90px,var(--books-room));overflow:auto;
+  padding:8px;
+  background:var(--panel);
+  border-bottom:2px solid var(--bevel-light);
+  box-shadow:0 8px 0 rgba(0,0,0,.35);
+}
+.books-settings{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px}
+.books-line{display:block;width:100%;padding:7px 10px;font-size:13px;text-align:left;border-bottom:1px solid var(--line)}
+.books-line:hover{background:var(--hover)}
+.books-line[aria-current]{color:var(--accent-light);background:var(--raised)}
+
+.books-text{max-width:68ch;margin:0 auto;line-height:1.7}
+.books-serif{font-family:Georgia,'Iowan Old Style','Noto Serif','Times New Roman',serif}
+.books-text .prose :is(h1,h2,h3,h4,h5,h6){font-size:1.1em}
+.books-text .prose h1{font-size:1.5em}
+.books-text .prose h2{font-size:1.3em}
+/* Pictures can be small signs inside of a line. */
+.books-text .prose img{display:inline-block;margin:0;border:0;vertical-align:middle}
+.books-text figure{margin:16px 0;text-align:center}
+.books-text figcaption{color:var(--muted);font-size:.85em}
+.books-text dd{margin-left:22px}
+.books-end{margin:28px 0 8px;text-align:center}
+
+@media (max-width:760px){
+  .books-bar{gap:4px;padding:6px}
+  .books-line{min-height:44px;font-size:15px}
+}
+/* The title makes room for the buttons in small windows. */
+@media (max-width:480px){
+  .books-where{visibility:hidden}
+}

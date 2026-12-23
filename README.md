@@ -3,16 +3,16 @@
 # desktop.pink
 
 **Your personal website as a retro desktop.**
-Draggable windows, a start menu and an animated pixel night sky.
+Draggable windows, a start menu, a music player, a picture gallery, an e-book reader and an animated pixel night sky.
 You write YAML and Markdown, the rest happens by itself.
 
 [![Test](https://github.com/anni-anastasia/desktop.pink/actions/workflows/test.yml/badge.svg)](https://github.com/anni-anastasia/desktop.pink/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ff00e1)](LICENSE)
 ![No tracking](https://img.shields.io/badge/tracking-none-9700e8)
 
-![Moving a window, opening the start menu and reading a blog post](docs/demo.gif)
+![Moving a window, opening the start menu, reading a blog post and playing Snake](docs/demo.gif)
 
-[Quick start](#quick-start) · [Your content](#your-content) · [Settings](#settings) · [Themes](#themes) · [Going online](#going-online) · [Troubleshooting](#troubleshooting)
+[Quick start](#quick-start) · [Your content](#your-content) · [Your own modules](#your-own-modules) · [Settings](#settings) · [Themes](#themes) · [Going online](#going-online) · [Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -21,18 +21,24 @@ You write YAML and Markdown, the rest happens by itself.
 ## Contents
 
 - [What you get](#what-you-get)
-- [Gallery](#gallery)
+- [Screenshots](#screenshots)
 - [Quick start](#quick-start)
 - [How it works](#how-it-works)
 - [Your content](#your-content)
-  - [Links](#links-socialsyaml)
-  - [Projects](#projects-projectsyaml)
-  - [Windows](#windows-pages)
-  - [Blog](#blog-blog)
+  - [Every icon is a folder](#every-icon-is-a-folder)
+  - [Windows with text](#windows-with-text)
+  - [Links to other websites](#links-to-other-websites)
+  - [Your profiles](#your-profiles-socials)
+  - [Projects](#projects)
+  - [Blog](#blog)
+  - [Music](#music)
+  - [Gallery](#gallery)
+  - [Books](#books)
+  - [Snake and GitHub](#snake-and-github)
   - [Icons](#icons)
   - [What Markdown can do](#what-markdown-can-do)
+- [Your own modules](#your-own-modules)
 - [Settings](#settings)
-  - [Desktop and start menu](#desktop-and-start-menu)
   - [Background](#background)
   - [Language and texts](#language-and-texts)
   - [Blocklist](#blocklist)
@@ -40,6 +46,7 @@ You write YAML and Markdown, the rest happens by itself.
 - [Going online](#going-online)
 - [Static hosting](#static-hosting)
 - [Update and backup](#update-and-backup)
+  - [From version 0.1](#from-version-01)
 - [Troubleshooting](#troubleshooting)
 - [Privacy and security](#privacy-and-security)
 - [Questions](#questions)
@@ -57,11 +64,21 @@ You write YAML and Markdown, the rest happens by itself.
 | 🌌 **Animated sky** | Twinkling stars and shooting stars, drawn by the browser, without a video file |
 | 📱 **Phones** | Windows adapt to the small screen with the background still visible, and the back button closes them |
 | 🔗 **Linkable** | Every window and every post has its own address and link preview |
+| 🎵 **Media** | Music player with background music, picture gallery and e-book reader for your own files |
+| 🧩 **Modules** | Every icon is a module. Add your own, from a text to a game or an API |
 | 📰 **Blog** | Drafts, tags, images and an RSS feed |
 | 🔒 **Private** | No tracking, no cookies, no fonts or scripts from other servers |
 | 🌍 **Languages** | English and German included, all texts can be replaced |
 
-## Gallery
+## Screenshots
+
+| Music | Gallery |
+|---|---|
+| ![Music player with folders and a playing track](docs/music.png) | ![Picture in the gallery](docs/gallery.png) |
+| **Books** | **Snake** |
+| ![Page of a book in the reader](docs/books.png) | ![Snake game](docs/snake.png) |
+
+The four themes:
 
 | `pink` | `classic` |
 |---|---|
@@ -82,14 +99,12 @@ You need [Docker](https://docs.docker.com/get-docker/) with Compose.
 ```bash
 git clone https://github.com/anni-anastasia/desktop.pink
 cd desktop.pink
-cp -r starter my-desktop        # your own copy, ignored by git
-cd my-desktop
 docker compose up -d --build
 ```
 
 Open **http://localhost:8080**. That is your desktop.
 
-Now change something: open `content/site.yaml`, replace `theme: pink` with `theme: classic`, save the
+Now change something: open `configs/site.yaml`, replace `theme: pink` with `theme: classic`, save the
 file and reload the page.
 
 **Did it work?** The log tells you:
@@ -99,7 +114,7 @@ docker compose logs --tail 20
 ```
 
 ```
-ONLINE    5 windows, 1 posts, 2 projects, 3 links, blocklist: 0 terms
+ONLINE    10 windows, 1 sub-pages, 0 files, blocklist: off
 ```
 
 Is port 8080 already in use? Start it with another one: `PORT=9000 docker compose up -d`. To keep the
@@ -107,16 +122,19 @@ port permanently, write `PORT=9000` into a file named `.env` next to `docker-com
 
 **Your first steps**
 
-1. `content/site.yaml`: set `title`, `url` and `description`
-2. `content/pages/about.md`: introduce yourself
-3. `content/socials.yaml` and `content/projects.yaml`: replace the examples
-4. Delete `content/blog/hello-world` or write your own post
+1. `configs/site.yaml`: set `title`, `url` and `description`
+2. `configs/about/content.md`: introduce yourself
+3. `configs/socials/config.yaml` and `configs/projects/config.yaml`: replace the examples
+4. Delete `configs/blog/posts/hello-world` or write your own post
+5. `configs/github/config.yaml`: write your GitHub name after `user`
+6. Put your own files into the `files/` folders of `music`, `gallery` and `books`
+7. Remove icons you do not need from the list `desktop` in `configs/site.yaml`
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A["content/<br>YAML, Markdown, images"] -->|save| B[Generator]
+    A["configs/<br>YAML, Markdown, media"] -->|save| B[Generator]
     B --> C{Everything<br>correct?}
     C -->|yes| D[New version goes online]
     C -->|no| E["Old version stays online,<br>log explains the mistake"]
@@ -128,39 +146,100 @@ flowchart LR
 The result is a static website: there is no database, no login and nothing that runs code for visitors.
 Generator and web server share one container.
 
+The code of the icons is in `modules/`, your content in `configs/`. Changes in `configs/` are live, changes in
+`modules/` need `docker compose up -d --build`.
+
 ## Your content
 
 ```
-content/
-├── site.yaml          title, theme, background, desktop icons
-├── socials.yaml       your links
-├── projects.yaml      your projects
-├── pages/             your own windows, one Markdown file each
-│   └── about.md
-├── blog/              your posts
-│   ├── hello-world/
-│   │   └── index.md
-│   └── _template/     copy this for a new post
+configs/
+├── site.yaml          title, theme, background, order of the icons
+├── about/             one folder for each icon
+│   ├── config.yaml
+│   └── content.md
+├── blog/
+│   ├── config.yaml
+│   └── posts/
+├── music/
+│   ├── config.yaml
+│   └── files/         your music, in folders as you like
+├── …
 ├── icons/             your own icon images (optional)
 ├── favicon.svg        your own browser icon, also .png or .ico (optional)
 └── _private/          never published
 ```
 
 > [!IMPORTANT]
-> Files and folders that start with `_` or `.` are never published. Everything else in a post or
-> window folder can become public.
+> Files and folders that start with `_` or `.` are never published. Everything else can
+> become public: visitors can save your music, pictures and the text of your books. Only add files that you are
+> allowed to share.
 
-### Links (`socials.yaml`)
+### Every icon is a folder
+
+The name of the folder is the address: `configs/about` is `/about`. All folders have a `config.yaml` with the
+same lines, and all of them are optional:
 
 ```yaml
-- name: Mastodon
-  url: https://mastodon.example/@you
-  label: "@you@mastodon.example"
-  icon: mastodon
+use: text                # which module, if the folder has another name
+enabled: true            # false hides the icon
+label: About me          # below the icon
+icon: ▣                  # see Icons
+description: Who I am    # for link previews
+window:
+  title: ABOUT ME.TXT
+  width: 440             # size at first opening in pixels
+  height: 330
+settings: {}             # different for every module
+strings: {}              # replaces texts of the module
+```
 
-- name: Mail
-  url: mailto:you@example.org
-  icon: mail
+`use` lets you have several icons of the same kind: `about` and `now` are both `use: text`. Without it, the
+module with the name of the folder is used. Add the folder to `desktop` in `site.yaml`, and the icon appears.
+
+These modules are included:
+
+| Module | Shows |
+|---|---|
+| `text` | a window with Markdown text |
+| `link` | an icon that opens another website |
+| `socials`, `projects` | lists of your profiles and projects |
+| `blog` | posts with an RSS feed |
+| `music`, `gallery`, `books` | your files in folders, with player, picture viewer and reader |
+| `snake` | a game |
+| `github` | a GitHub profile, loaded from an API |
+
+### Windows with text
+
+```yaml
+# configs/coffee/config.yaml
+use: text
+label: Coffee
+icon: ☕
+```
+
+Write the text into `configs/coffee/content.md`. Images in the same folder work with `![Description](image.png)`.
+
+### Links to other websites
+
+```yaml
+# configs/friends/config.yaml
+use: link
+label: Friends
+icon: ♥
+settings:
+  url: https://example.net
+```
+
+### Your profiles (`socials`)
+
+```yaml
+# configs/socials/config.yaml
+settings:
+  items:
+    - name: Mastodon
+      url: https://mastodon.example/@you
+      label: "@you@mastodon.example"
+      icon: mastodon
 ```
 
 | Field | Required | Meaning |
@@ -173,46 +252,24 @@ content/
 The start page marks these links with `rel="me"`. If you add your website to your Mastodon profile,
 Mastodon can show the link as verified.
 
-### Projects (`projects.yaml`)
+### Projects
 
 ```yaml
-- name: My first project
-  url: https://example.org
-  description: One sentence about what it does.
-  tags: [web, hobby]
+# configs/projects/config.yaml
+settings:
+  items:
+    - name: My first project
+      url: https://example.org
+      description: One sentence about what it does.
+      tags: [web, hobby]
 ```
 
 Only `name` is required. `icon` works here too.
 
-### Windows (`pages/`)
-
-Every file in `pages/` is a window. Create `content/pages/music.md`:
-
-```markdown
----
-title: Music
-icon: ♫
----
-What I am listening to right now.
-```
-
-Then add `music` to the list `desktop` in `site.yaml`. The window has its own address: `/music`.
-
-| Header field | Required | Meaning |
-|---|---|---|
-| `title` | yes | name below the icon |
-| `window_title` | | text in the title bar, otherwise `MUSIC.TXT` |
-| `icon` | | see [Icons](#icons) |
-| `width`, `height` | | size at first opening in pixels, 440 × 330 by default |
-| `description` | | text for link previews, otherwise the beginning of the text |
-| `draft` | | `true` hides the window |
-
-For a window with images, create a folder: `pages/music/index.md`, with the images next to it.
-
-### Blog (`blog/`)
+### Blog
 
 ```bash
-cp -r content/blog/_template content/blog/my-post
+cp -r configs/blog/posts/_template configs/blog/posts/my-post
 ```
 
 ```markdown
@@ -226,7 +283,7 @@ Text with an image: ![Description](image.png)
 ```
 
 The folder name becomes the address: `/blog/my-post`. Allowed are `a-z`, `0-9` and single hyphens.
-Without images, a single file `blog/my-post.md` is enough.
+Without images, a single file `posts/my-post.md` is enough.
 
 | Header field | Required | Meaning |
 |---|---|---|
@@ -242,6 +299,47 @@ Without images, a single file `blog/my-post.md` is enough.
 
 The RSS feed is at `/rss.xml`.
 
+### Music
+
+Put your music into `configs/music/files/`. This folder is what visitors browse in the player, and folders in it
+stay folders. `mp3`, `m4a`, `ogg`, `opus`, `flac` and `wav` work. Title, artist and cover come from the files.
+The music goes on when the window is closed, and the taskbar has a button to pause it.
+
+```yaml
+# configs/music/config.yaml
+settings:
+  background:
+    enabled: true
+    play: chill         # a file or folder in files/, empty: everything
+    volume: 0.3         # 0 to 1
+    shuffle: true
+```
+
+With `background`, music starts at the **first click or key press** of a visitor. Browsers do not allow sound
+before that. Visitors can switch it off in the taskbar, and it stays off at their next visit.
+
+### Gallery
+
+Put pictures into `configs/gallery/files/`, in folders if you like. `jpg`, `png`, `webp`, `gif` and `avif` work.
+Please convert HEIC pictures from iPhones to JPG first.
+
+Visitors get smaller copies without hidden data such as the GPS position. With `originals: true` they can also
+download the unchanged files, **including this data**. The other settings are explained in
+`configs/gallery/config.yaml`.
+
+### Books
+
+Put `.epub` files into `configs/books/files/`. Visitors read them in the window, with contents, text size and
+remembered position. Books with copy protection (DRM) are skipped.
+
+### Snake and GitHub
+
+Both are also good examples for your own modules. Speed, size and walls of the game are in
+`configs/snake/config.yaml`.
+
+`github` shows a profile with its repositories. Change `user` in `configs/github/config.yaml` to your name. The
+data comes directly from GitHub when a visitor opens the window, so GitHub sees their IP address.
+
 ### Icons
 
 | You write | You get |
@@ -249,7 +347,7 @@ The RSS feed is at `/rss.xml`.
 | `icon: ♫` or `icon: 🎧` | this character |
 | `icon: github` | a brand icon, names from [simpleicons.org](https://simpleicons.org) in lower case |
 | `icon: mail` | an envelope |
-| `icon: cat.png` | your image `content/icons/cat.png` |
+| `icon: cat.png` | your image `configs/icons/cat.png` |
 
 ### What Markdown can do
 
@@ -264,12 +362,24 @@ images. In addition, a safe selection of HTML works, for example:
 
 Scripts, event handlers, styles and embedded pages (`iframe`) are removed.
 
-These file types are published next to a post or window: `png` `jpg` `webp` `gif` `avif` `svg` `mp4`
+These file types are published next to a post or text: `png` `jpg` `webp` `gif` `avif` `svg` `mp4`
 `webm` `mp3` `ogg` `pdf` `txt` `zip`. The log mentions files of other types.
+
+## Your own modules
+
+```bash
+npm ci                              # once, needs Node.js 22.9 or newer
+npm run new-module my-thing         # or with -- --api or -- --game at the end
+npm run dev                         # shows your changes immediately
+```
+
+This creates `modules/my-thing` with the code and `configs/my-thing` with the settings, and adds the icon to the
+desktop. A module can read files, load data from an API, have its own taskbar control or be a game.
+[MODULES.md](MODULES.md) explains everything. Keys for APIs belong in the file `.env`, never in `configs/`.
 
 ## Settings
 
-Everything is in `content/site.yaml`. Only `title` and `url` are required.
+The general settings are in `configs/site.yaml`. Only `title` and `url` are required.
 
 ```yaml
 title: my desktop
@@ -278,7 +388,7 @@ lang: en
 description: My desktop on the internet.
 theme: pink
 background: stars
-desktop: [about, projects, blog, socials]
+desktop: [about, projects, blog, socials, music]
 start_windows: [about, projects]
 ```
 
@@ -290,29 +400,11 @@ start_windows: [about, projects]
 | `description` | | text for search engines and link previews |
 | `theme` | `pink` | see [Themes](#themes) |
 | `background` | `stars` | see [Background](#background) |
-| `desktop` | everything | icons and their order |
+| `desktop` | everything | icons and their order, names of the folders in `configs/` |
 | `start_windows` | first window | open windows at the start. The first one is on top, phones open only this one. `[]` starts with an empty desktop |
 | `dont_click` | one answer | answer of the start menu entry "Do not click". A list gives random answers, `false` removes the entry |
 | `strings` | | replaces texts of the interface |
 | `blocklist` | off | see [Blocklist](#blocklist) |
-
-### Desktop and start menu
-
-```yaml
-desktop:
-  - about                        # pages/about.md
-  - id: projects                 # change label, window title or icon
-    label: My work
-    title: WORK.EXE
-    icon: 🛠
-  - blog
-  - socials
-  - link: https://example.net    # opens another website
-    label: Friends
-    icon: ♥
-```
-
-`projects`, `socials` and `blog` are built in. All other names are files in `pages/`.
 
 ### Background
 
@@ -334,7 +426,7 @@ The colors follow your theme. The sky stands still for visitors who prefer reduc
 ```yaml
 background:
   type: image
-  image: wallpaper.png  # in content/
+  image: wallpaper.png  # in configs/
   tile: false           # true repeats small patterns
 ```
 
@@ -353,9 +445,11 @@ that way also use another language:
 lang: fr
 strings:
   start: DÉMARRER
-  projects: Projets
   close: Fermer
 ```
+
+Texts of a module, for example "No projects yet.", are replaced with `strings` in its `config.yaml`. The names are
+in `modules/<name>/module.mjs`.
 
 <details>
 <summary><b>All texts</b></summary>
@@ -364,21 +458,17 @@ strings:
 |---|---|
 | `start` | START |
 | `start_menu` | Start menu |
-| `projects` | Projects |
-| `socials` | Links |
-| `blog` | Blog |
 | `minimize` | Minimize |
 | `maximize` | Maximize |
 | `restore` | Restore |
 | `close` | Close |
 | `loading` | Loading … |
-| `post_failed` | This post could not be loaded. |
-| `no_projects` | No projects yet. |
-| `no_links` | No links yet. |
-| `empty_folder` | This folder is empty. |
-| `file` | file |
-| `files` | files |
-| `all_posts` | All posts |
+| `load_failed` | This content could not be loaded. |
+| `crashed` | This program has crashed. |
+| `retry` | Try again |
+| `folder` | Folder |
+| `folder_up` | Up one folder |
+| `folder_empty` | This folder is empty. |
 | `error_title` | ERROR |
 | `not_found` | 404: File not found. |
 | `not_found_text` | This path does not exist or was moved: |
@@ -394,7 +484,7 @@ Log messages are available in English and German. `LOG_LANG` sets them independe
 ### Blocklist
 
 Is there a topic, a name or an address that must never appear on your website? Write it into
-`content/_private/blocklist.txt`, one term per line, and activate the file in `site.yaml`:
+`configs/_private/blocklist.txt`, one term per line, and activate the file in `site.yaml`:
 
 ```yaml
 blocklist: _private/blocklist.txt
@@ -405,6 +495,7 @@ file names and hidden characters count too. The contents of images, videos and P
 
 If the setting is active but the file is missing, nothing is published either. The list itself is never
 published. Keep in mind that it is a normal file: do not upload it to a public repository.
+Git ignores `configs/_private/` in this project.
 
 ## Themes
 
@@ -483,8 +574,10 @@ Set them under `environment` in `docker-compose.yml`.
 | `WATCH_POLLING` | `false` | `true` checks files regularly, if changes are not noticed |
 | `LOG_LANG` | like `lang` | `en` or `de` |
 
+The file `.env` next to `docker-compose.yml` can contain keys for modules, one `NAME=value` per line.
+
 The container runs without root rights and with a read-only file system. It only needs read access to
-`content/`.
+`configs/`.
 
 </details>
 
@@ -494,18 +587,17 @@ No server? Build the website once and upload the result, for example to GitHub P
 Netlify or any web space.
 
 ```bash
-# in my-desktop/
 mkdir -p out
 docker run --rm --user "$(id -u):$(id -g)" \
-  -v "$PWD/content:/content:ro" -v "$PWD/out:/out" \
+  -v "$PWD/configs:/content:ro" -v "$PWD/out:/out" \
   desktop.pink:local build --out /out
 ```
 
-The finished website is in `out/`. Without Docker, use Node.js 22 or newer in the main folder:
+The finished website is in `out/`. Without Docker, use Node.js 22.9 or newer:
 
 ```bash
 npm ci && npm run build
-node generator/cli.mjs build --content my-desktop/content --out out
+node --env-file-if-exists=.env generator/cli.mjs build --out out
 ```
 
 - If the website is not at the top level of the domain, include the path in `url`:
@@ -515,23 +607,49 @@ node generator/cli.mjs build --content my-desktop/content --out out
 
 ## Update and backup
 
-**Update:** your folder `my-desktop` stays untouched.
+**Update:** commit your changes first, then get the new version and build the image again.
 
 ```bash
-cd desktop.pink
 git pull
-cd my-desktop
 docker compose up -d --build
 ```
 
-**Backup:** the folder `content/` is everything. The rest can be created again at any time.
+**Backup:** `configs/`, `.env` and your own folders in `modules/`. Git ignores the `files/` folders with your
+music, pictures and books as well as `.env` and `_private/`, so they need a backup of their own.
+
+### From version 0.1
+
+Your content was in `my-desktop/content/` before. Now it is in `configs/`, with one folder for each icon. Your old
+folder is not changed or read any more, so copy your content after `git pull`:
+
+| Before, in `my-desktop/` | Now |
+|---|---|
+| `content/site.yaml` | `configs/site.yaml`, with the same settings |
+| `content/socials.yaml` | `configs/socials/config.yaml`, the list belongs under `settings:` → `items:` |
+| `content/projects.yaml` | `configs/projects/config.yaml`, also under `settings:` → `items:` |
+| `content/pages/about.md` | `configs/about/content.md`, only the text without the header |
+| `content/blog/` | `configs/blog/posts/` |
+| `content/icons/`, `content/_private/`, favicon | the same names in `configs/` |
+| `.env`, changes in `docker-compose.yml` | the main folder |
+
+The header fields of a page are now in the `config.yaml` of its folder, together with `use: text`:
+
+| Before | Now |
+|---|---|
+| `title` | `label` |
+| `icon`, `description` | the same names |
+| `window_title`, `width`, `height` | `title`, `width` and `height` under `window:` |
+| `draft: true` | `enabled: false` |
+
+Then run `docker compose up -d --build` in the main folder instead of `my-desktop`. The addresses of your windows
+and posts stay the same.
 
 ## Troubleshooting
 
 First look at the log: `docker compose logs --tail 20`. A mistake looks like this:
 
 ```
-ERROR     socials.yaml, line 12: All sequence items must start at the same column
+ERROR     socials/config.yaml, line 12: All sequence items must start at the same column
 ERROR     Hint: check the spaces at the start of this line. Entries of the same list must start exactly below each other.
 ERROR     NOT PUBLISHED. The last working version stays online.
 ```
@@ -549,21 +667,31 @@ The most common mistake is one space too many or too few:
 | Problem | Solution |
 |---|---|
 | Changes do not appear, and the log shows nothing new | Set `WATCH_POLLING: "true"` in `docker-compose.yml` and run `docker compose up -d`. Often needed with Docker Desktop on Windows and macOS |
-| `not readable (EACCES)` | The container may not read your files: `chmod -R a+rX content` |
+| `not readable (EACCES)` | The container may not read your files: `chmod -R a+rX configs` |
 | `is not a color` | Colors need quotes: `"#ff00e1"`. Without them, YAML treats `#` as a comment |
 | `docker ps` shows `unhealthy` | The last change contains a mistake, see the log. The website keeps running |
 | "This website has not been published yet" | There has not been a version without mistakes so far, see the log |
+| RSS links or link previews lead to `example.org` | Set `url` in `configs/site.yaml` to your own address |
+| Music does not start by itself | Browsers allow sound only after the first click or key press |
+| A picture or book is missing | Its name must not start with `_` or `.`. The log names files that cannot be used, for example HEIC pictures or books with DRM |
 | A post is missing | Is `draft` set to `false`? Does the folder contain `index.md`? Is `blog` listed under `desktop`? |
+| An icon is missing | Is its folder listed under `desktop` in `site.yaml`? The log mentions folders that are not |
+| A new module shows "could not be loaded" | Build the image again: `docker compose up -d --build` |
 | Icon not found | Search for the name on [simpleicons.org](https://simpleicons.org) and write it in lower case, without spaces |
 | Link previews show the old text | Other services store previews for a while |
 | `port is already allocated` | Choose another port, see [Quick start](#quick-start) |
 
 ## Privacy and security
 
-- **Visitors:** no cookies, no tracking, no access log. The browser remembers only the window positions, and
-  they never leave the device. Images you embed from other websites are loaded from there
+- **Visitors:** no cookies, no tracking, no access log. The browser remembers window positions and settings
+  such as volume, reading position or high scores, and they never leave the device. Images you embed from other websites are loaded from there.
+  Modules such as `github` load data from other services when a visitor opens their window. These services then
+  see the visitor's IP address. If you do not want that, remove the icon
 - **Content:** scripts and unsafe links are removed from Markdown. A strict Content Security Policy blocks
-  foreign scripts
+  foreign scripts, and modules can only contact the hosts they name
+- **Modules:** their code has full access to your website. Only install modules from people you trust
+- **Pictures:** the gallery removes hidden data such as the GPS position, unless you publish the originals
+- **Keys:** nothing is published if a key from `.env` appears on the website
 - **Container:** no root rights, read-only file system, no additional privileges
 - **Your files:** the web server only knows the finished website. Configuration, drafts and `_private/` are not
   reachable
@@ -574,7 +702,7 @@ The most common mistake is one space too many or too few:
 No. You should be able to edit text files and type a few commands.
 
 **Can several people write?**
-Everyone who can edit the files in `content/`. There are no user accounts.
+Everyone who can edit the files in `configs/`. There are no user accounts.
 
 **Are there comments, a search or a contact form?**
 No. They would need a database or an external service. Link to your mail address or social media instead.
@@ -583,38 +711,45 @@ No. They would need a database or an external service. Link to your mail address
 The texts and links are readable, just without the desktop.
 
 **Can I build my own interactive windows?**
-Not with configuration alone. You can add them to the source code in `src/apps.tsx`.
+Yes, see [Your own modules](#your-own-modules).
 
 **Is this an operating system?**
 No, it only looks like one.
 
 ## Development
 
-You need Node.js 22 or newer.
+You need Node.js 22.9 or newer.
 
 ```bash
 npm ci
-npm test            # tests of the generator
-npm run demo        # builds the starter website and shows it at http://localhost:4173
+npm run dev         # live preview, updates after every change
+npm test            # tests of the generator and the modules
+npm run demo        # the finished website at http://localhost:4173
 ```
 
 ```
-generator/          content -> website
+modules/            the icons, one folder each, see MODULES.md
+configs/            the content
+generator/          configs -> website
 ├── cli.mjs         commands "serve" and "build"
-├── content.mjs     reads and checks YAML and Markdown
-├── render.mjs      HTML pages, RSS, sitemap
+├── content.mjs     reads site.yaml and all config.yaml files
+├── modules.mjs     loads modules and gives them their tools (ctx)
+├── settings.mjs    checks settings
+├── cache.mjs       thumbnails, media and answers of APIs
+├── render.mjs      HTML pages, sitemap
 ├── theme.mjs       presets and colors
 ├── markdown.mjs    Markdown -> safe HTML
 ├── messages.mjs    all texts in English and German
-└── build.mjs       publishing, blocklist
+└── build.mjs       publishing, blocklist, check for keys
+scripts/            "npm run new-module" with its templates, live preview
 src/                the desktop (React, TypeScript)
 ├── App.tsx         icons, start menu, taskbar, addresses
+├── modules.tsx     loads the windows of the modules
+├── kit.tsx         everything modules may use
+├── FileBrowser.tsx folders and files for music, gallery and books
 ├── wm.ts           window manager
 ├── Window.tsx      move, resize, maximize
-├── Sky.tsx         night sky
-├── apps.tsx        contents of the windows
-└── style.css
-starter/            template for new websites
+└── Sky.tsx         night sky
 ```
 
 The interface is built once, when the image is created. The generator then only adds content, so a change
