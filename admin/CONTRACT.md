@@ -26,6 +26,9 @@ Tests use `node:test`, next to the code as `*.test.mjs`.
 The UI translates by `code`, `message` is English and never contains secrets or absolute paths. Unknown errors become
 `500 internal` without details, the stack goes to the log.
 
+Codes of the server itself: 400 `bad_request`, `bad_url`, `bad_json`; 401 `login`; 403 `bad_origin`, `change_password`;
+404 `not_found`; 405 `method_not_allowed`; 408 `timeout`; 413 `too_large`; 415 `unsupported_type`.
+
 ### Routes
 
 Every file `admin/server/routes/*.mjs` is found automatically and exports
@@ -37,7 +40,9 @@ Every file `admin/server/routes/*.mjs` is found automatically and exports
 
 `ctx = { req, res, params, query: URLSearchParams, body, lang: 'en' | 'de', session }`
 
-- `body` is the parsed JSON (limit 5 MB, must be `application/json`). With `raw: true` it is not read, use `ctx.req` as a stream
+- `body` is the parsed JSON (limit 5 MB, must be `application/json`). Without a body it is `{}`.
+  With `raw: true` it is not read, use `ctx.req` as a stream (`pipeline` or `for await`). Never call `req.destroy()`, otherwise the
+  client gets no answer
 - The return value is sent as JSON, `undefined` becomes 204. A handler that has answered through `ctx.res` returns `ctx.res`
 - `lang` comes from the header `X-Lang`, otherwise `en`
 - Routes need a full session, unless `public: true`. A session that must change its password only reaches public
@@ -54,7 +59,7 @@ Every file `admin/server/routes/*.mjs` is found automatically and exports
   `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `X-Robots-Tag: noindex`.
   `Cache-Control: no-store` except for `/assets/`
 
-### `auth.mjs`: `createAuth({ dataDir, log, now? })`
+### `auth.mjs`: `createAuth({ dataDir, trustProxy, log, now? })`
 
 - `await auth.init()` returns the new random password if none exists yet, otherwise `null`. `main.mjs` prints it
 - `await auth.resetPassword()` returns a new random password, turns 2FA off, ends all sessions. It is called from
@@ -65,7 +70,10 @@ Every file `admin/server/routes/*.mjs` is found automatically and exports
 - Cookie `desktop_pink_admin`: `HttpOnly; SameSite=Strict; Path=/`, and `Secure` if the request came through HTTPS
   (`X-Forwarded-Proto: https`). Ends after 12 hours without use, at the latest after 7 days
 - Limits failed logins per address, and slows down all attempts together. The same limits apply to every route that
-  checks a password or code. `X-Forwarded-For` counts only with `config.trustProxy`
+  checks a password or code. `X-Forwarded-For` counts only with `config.trustProxy`,
+  and only its last address, so exactly one proxy is supported
+- Cookie `desktop_pink_device` (`Path=/api/login`, one year, signed): a browser that was logged in before has its own limit, so
+  that failed logins of others cannot keep the owner out. A new password makes it invalid
 - TOTP: RFC 6238, SHA-1, 6 digits, 30 s, ±1 step, a code works only once
 
 | Route | Body → answer |
@@ -82,6 +90,7 @@ Every file `admin/server/routes/*.mjs` is found automatically and exports
 | `POST /api/sessions/end` | → 204, ends all other sessions |
 
 Inside a session, wrong passwords and codes are 403, so that 401 always means "log in again".
+Further codes there: 403 `code_required`, 409 `already_enabled`, `not_enabled`, `setup_expired`.
 
 ### `store.mjs`: `createStore({ contentDir, dataDir, maxUpload, log })`
 
