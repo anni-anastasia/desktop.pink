@@ -39,6 +39,7 @@ You write YAML and Markdown, the rest happens by itself.
   - [What Markdown can do](#what-markdown-can-do)
 - [Your own modules](#your-own-modules)
 - [Settings](#settings)
+  - [Switch modules off or hide them](#switch-modules-off-or-hide-them)
   - [Background](#background)
   - [Language and texts](#language-and-texts)
   - [Blocklist](#blocklist)
@@ -181,7 +182,7 @@ same lines, and all of them are optional:
 
 ```yaml
 use: text                # which module, if the folder has another name
-enabled: true            # false hides the icon
+enabled: true            # false switches it off
 label: About me          # below the icon
 icon: ▣                  # see Icons
 description: Who I am    # for link previews
@@ -400,11 +401,30 @@ start_windows: [about, projects]
 | `description` | | text for search engines and link previews |
 | `theme` | `pink` | see [Themes](#themes) |
 | `background` | `stars` | see [Background](#background) |
-| `desktop` | everything | icons and their order, names of the folders in `configs/` |
+| `desktop` | everything | active modules: icons and their order, names of the folders in `configs/` |
+| `hidden` | nothing | active modules without an icon, see [Switch modules off or hide them](#switch-modules-off-or-hide-them) |
 | `start_windows` | first window | open windows at the start. The first one is on top, phones open only this one. `[]` starts with an empty desktop |
 | `dont_click` | one answer | answer of the start menu entry "Do not click". A list gives random answers, `false` removes the entry |
 | `strings` | | replaces texts of the interface |
 | `blocklist` | off | see [Blocklist](#blocklist) |
+
+### Switch modules off or hide them
+
+```yaml
+desktop: [about, projects, blog]   # active, with an icon
+hidden: [music]                    # active, without an icon
+```
+
+- **Off:** folders that are in neither list are not published. `enabled: false` in the `config.yaml` of a folder
+  switches it off too, even if it is listed
+- **Hidden:** there is no icon on the desktop or in the start menu, and the sitemap leaves it out. Everything else
+  works: the address (`/music`), links to it, `start_windows` and the control in the taskbar, for example for
+  background music
+
+If a name is in both lists, it is hidden. Without `desktop`, all modules are active.
+
+> [!NOTE]
+> Hidden is not secret: the content is public, and everyone who knows the address can open it.
 
 ### Background
 
@@ -674,8 +694,8 @@ The most common mistake is one space too many or too few:
 | RSS links or link previews lead to `example.org` | Set `url` in `configs/site.yaml` to your own address |
 | Music does not start by itself | Browsers allow sound only after the first click or key press |
 | A picture or book is missing | Its name must not start with `_` or `.`. The log names files that cannot be used, for example HEIC pictures or books with DRM |
-| A post is missing | Is `draft` set to `false`? Does the folder contain `index.md`? Is `blog` listed under `desktop`? |
-| An icon is missing | Is its folder listed under `desktop` in `site.yaml`? The log mentions folders that are not |
+| A post is missing | Is `draft` set to `false`? Does the folder contain `index.md`? Is `blog` listed under `desktop` or `hidden`? |
+| An icon is missing | Is its folder listed under `desktop` in `site.yaml`, and not under `hidden`? The log mentions folders that are in neither list |
 | A new module shows "could not be loaded" | Build the image again: `docker compose up -d --build` |
 | Icon not found | Search for the name on [simpleicons.org](https://simpleicons.org) and write it in lower case, without spaces |
 | Link previews show the old text | Other services store previews for a while |
@@ -686,7 +706,7 @@ The most common mistake is one space too many or too few:
 - **Visitors:** no cookies, no tracking, no access log. The browser remembers window positions and settings
   such as volume, reading position or high scores, and they never leave the device. Images you embed from other websites are loaded from there.
   Modules such as `github` load data from other services when a visitor opens their window. These services then
-  see the visitor's IP address. If you do not want that, remove the icon
+  see the visitor's IP address. If you do not want that, switch the module off
 - **Content:** scripts and unsafe links are removed from Markdown. A strict Content Security Policy blocks
   foreign scripts, and modules can only contact the hosts they name
 - **Modules:** their code has full access to your website. Only install modules from people you trust

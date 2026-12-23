@@ -200,6 +200,34 @@ test('desktop: order, labels, links and icon types', async () => {
   assert.match(r.warnings.join('\n'), /projects: not listed/);
 });
 
+test('hidden: active without an icon, everything else is off', async () => {
+  const s = await setup({ 'content/site.yaml': `${SITE}desktop: [about]\nhidden: [blog]\n` });
+  const r = await s.run();
+  const { site } = await s.boot();
+  assert.deepEqual(site.apps.map((a) => [a.id, !!a.hidden]), [['about', false], ['blog', true]]);
+  assert.ok(await s.has('blog/one/index.html'));
+  assert.ok(await s.has('rss.xml'));
+  assert.equal(await s.has('projects/index.html'), false);
+  assert.doesNotMatch(await s.out('sitemap.xml'), /blog/);
+  assert.doesNotMatch((await s.out('index.html')).match(/<noscript>.*<\/noscript>/s)[0], /blog/i);
+  assert.doesNotMatch(r.warnings.join('\n'), /blog: not listed/);
+
+  // In both lists, or without "desktop": hidden wins, and it does not open by itself.
+  for (const desktop of ['desktop: [about, blog]\n', '']) {
+    await s.put('content/site.yaml', `${SITE}${desktop}hidden: [about]\n`);
+    await s.run();
+    const { site: both } = await s.boot();
+    assert.deepEqual(both.apps.filter((a) => a.hidden).map((a) => a.id), ['about']);
+    assert.deepEqual(both.startWindows, ['blog']);
+  }
+  await s.put('content/site.yaml', `${SITE}hidden: [about]\nstart_windows: [about]\n`);
+  await s.run();
+  assert.deepEqual((await s.boot()).site.startWindows, ['about']);
+
+  await s.put('content/site.yaml', `${SITE}hidden: [nope]\n`);
+  await assert.rejects(s.run(), /site\.yaml: hidden: "nope" is unknown/);
+});
+
 test('theme: presets are readable, overrides work, mistakes are reported', async () => {
   for (const name of Object.keys(PRESETS)) {
     const ctx = { t: MESSAGE_SETS.en, problems: [], warnings: [] };

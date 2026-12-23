@@ -12,7 +12,7 @@ import { isMap, isText, publicSettings, readSettings } from './settings.mjs';
 const require = createRequire(import.meta.url);
 // Names with their own meaning in the address or in the configs folder.
 export const RESERVED = ['assets', 'media', 'error', 'icons'];
-const SITE_KEYS = ['title', 'url', 'lang', 'description', 'theme', 'background', 'desktop', 'start_windows', 'dont_click', 'strings', 'blocklist'];
+const SITE_KEYS = ['title', 'url', 'lang', 'description', 'theme', 'background', 'desktop', 'hidden', 'start_windows', 'dont_click', 'strings', 'blocklist'];
 const CONFIG_KEYS = ['use', 'enabled', 'label', 'icon', 'description', 'window', 'settings', 'strings'];
 const IMAGE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const ICONS = { mail: 'M2 4h20v16H2V4zm2 3.2V18h16V7.2l-8 6-8-6zM5.4 6l6.6 5 6.6-5H5.4z' };
@@ -185,12 +185,19 @@ export async function loadContent(cfg) {
   }
   known.sort();
 
-  const wanted = [];
-  for (const id of site.desktop == null ? known : list(site.desktop, 'site.yaml: desktop')) {
-    if (!known.includes(id)) problems.push(t.oneOf('site.yaml: desktop', isMap(id) ? JSON.stringify(id) : id, known));
-    else if (wanted.includes(id)) problems.push(t.duplicate('site.yaml: desktop', id));
-    else wanted.push(id);
-  }
+  const readIds = (value, label) => {
+    const ids = [];
+    for (const id of list(value, label)) {
+      if (!known.includes(id)) problems.push(t.oneOf(label, isMap(id) ? JSON.stringify(id) : id, known));
+      else if (ids.includes(id)) problems.push(t.duplicate(label, id));
+      else ids.push(id);
+    }
+    return ids;
+  };
+  const listed = site.desktop == null ? known : readIds(site.desktop, 'site.yaml: desktop');
+  // Active, but without an icon. A name may be in both lists, then it is hidden.
+  const iconless = readIds(site.hidden, 'site.yaml: hidden');
+  const wanted = [...new Set([...listed, ...iconless])];
 
   const apps = [];
   let refresh = null;
@@ -260,6 +267,7 @@ export async function loadContent(cfg) {
         ...(module.window?.x == null ? {} : { x: module.window.x, y: module.window.y }),
         ...(module.subWindow ? { subWindow: module.subWindow } : {}),
         ...(result.link ? { url: result.link } : {}),
+        ...(iconless.includes(id) ? { hidden: true } : {}),
         strings: texts,
         settings: publicSettings(fields, settings),
         data: result.data ?? null,
@@ -278,7 +286,7 @@ export async function loadContent(cfg) {
   apps.sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
 
   const windows = apps.filter((a) => !a.url).map((a) => a.id);
-  const startWindows = site.start_windows == null ? windows.slice(0, 1) : list(site.start_windows, 'site.yaml: start_windows');
+  const startWindows = site.start_windows == null ? windows.filter((id) => !iconless.includes(id)).slice(0, 1) : list(site.start_windows, 'site.yaml: start_windows');
   // A module with a mistake is missing here, that would only be a consequential error.
   if (!problems.length) for (const id of startWindows) if (!windows.includes(id)) problems.push(t.oneOf('site.yaml: start_windows', id, windows));
 

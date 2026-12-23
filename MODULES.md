@@ -23,7 +23,7 @@ The same for all modules. Every line is optional, but the file must not be empty
 
 ```yaml
 use: text               # module, if the folder has another name
-enabled: true           # false hides the icon
+enabled: true           # false switches it off
 label: About me         # below the icon
 icon: ▣                 # character, brand name or image from configs/icons/
 description: …          # for link previews
