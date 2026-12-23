@@ -9,7 +9,7 @@
     "admin:ui": "vite --config admin/vite.config.ts",
     "new-module": "node scripts/new-module.mjs",
     "build": "tsc --noEmit && vite build && node scripts/licenses.mjs",
-    "build:admin": "tsc --noEmit && vite build --config admin/vite.config.ts",
+    "build:admin": "tsc --noEmit && vite build --config admin/vite.config.ts && node scripts/licenses.mjs dist-admin",
     "test": "node --test \"generator/*.test.mjs\" \"modules/*/*.test.mjs\" \"admin/**/*.test.mjs\"",
     "demo": "npm run build && node --env-file-if-exists=.env generator/cli.mjs build --out out && vite preview --outDir out"
   },
