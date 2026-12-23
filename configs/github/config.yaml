@@ -1,0 +1,9 @@
+# Shows public repositories, live from the API of GitHub.
+# Privacy: GitHub sees the IP address of visitors who open this window.
+label: GitHub
+
+settings:
+  user: octocat     # change this to your user name
+  show: 8           # number of repositories, 1 to 30
+  forks: false      # true also shows forks
+  sort: updated     # updated or stars

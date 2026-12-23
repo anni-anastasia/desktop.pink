@@ -1,20 +1,25 @@
 // Must match the result of generator/content.mjs.
 export type Icon = { path: string } | { img: string } | { text: string };
 
+export interface Route { path: string; title: string; windowTitle?: string }
+
 export interface AppEntry {
-  id: string;
-  kind: 'page' | 'projects' | 'socials' | 'blog' | 'link';
+  id: string; // folder in configs/, also the address
+  module: string; // folder in modules/
   label: string;
   title: string;
   icon: Icon;
-  url?: string;
-  html?: string;
-  width?: number;
-  height?: number;
+  url?: string; // opens a website instead of a window
+  width: number;
+  height: number;
+  x?: number;
+  y?: number;
+  subWindow?: { width: number; height: number; x: number; y: number };
+  strings: Record<string, string>;
+  settings: unknown;
+  data: unknown;
+  routes: Route[];
 }
-
-export interface PostMeta { slug: string; title: string; date: string; tags: string[]; description: string }
-export interface Post { slug: string; title: string; date: string; tags: string[]; html: string }
 
 export interface Stars {
   type: 'stars';
@@ -38,9 +43,31 @@ export interface Site {
   dontClick: string[];
   startWindows: string[];
   apps: AppEntry[];
-  socials: { name: string; url: string; label: string; icon: Icon | null }[];
-  projects: { name: string; url: string | null; description: string; tags: string[]; icon: Icon | null }[];
-  posts: PostMeta[];
 }
 
-export interface Boot { site: Site; post?: Post; notFound?: boolean }
+export interface Boot { site: Site; page?: { id: string; data: unknown }; notFound?: boolean }
+
+/** What view.tsx and tray.tsx of a module receive. S: settings, D: data from load(), R: data of a sub-window. */
+export interface ModuleProps<S = unknown, D = unknown, R = unknown> {
+  app: AppEntry;
+  site: Site;
+  settings: S;
+  data: D;
+  strings: Record<string, string>;
+  /** Set in a sub-window, for example a blog post. */
+  route: (Route & { data: R }) | null;
+  /** False while the window is minimized, in the background, or the tab is hidden. Pause games and timers then. */
+  active: boolean;
+  /** Opens a window: "blog" or "blog/hello-world". */
+  open: (id: string) => void;
+  /** Closes this window. */
+  close: () => void;
+  /** Shows a short message. */
+  toast: (text: string) => void;
+  /** Remembers values in the browser of the visitor, separately for every icon. */
+  storage: Storage;
+}
+export interface Storage {
+  get: <T>(key: string, fallback: T) => T;
+  set: (key: string, value: unknown) => void;
+}

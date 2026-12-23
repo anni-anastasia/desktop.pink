@@ -1,0 +1,6 @@
+.__CLASS__-values dt{color:var(--muted);font-size:12px}
+.__CLASS__-values dd{
+  margin-bottom:12px;
+  font-family:var(--font-display);font-size:20px;
+  color:var(--accent);
+}

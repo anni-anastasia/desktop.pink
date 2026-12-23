@@ -1,0 +1,11 @@
+.social-row{
+  display:flex;gap:12px;align-items:center;
+  padding:8px 10px;margin-bottom:6px;
+  border:1px solid var(--line);
+}
+.win-content a.social-row{color:var(--text);border-bottom:1px solid var(--line)}
+.win-content a.social-row:hover{border-color:var(--accent);background:var(--hover)}
+.social-row .glyph{color:var(--accent);width:20px;flex:none;text-align:center}
+.social-row .handle{min-width:0}
+.social-row .net{font-family:var(--font-display);font-size:9px;letter-spacing:1px;color:var(--muted);width:96px;flex:none}
+@media (max-width:760px){.social-row{min-height:48px}}

@@ -1,0 +1,6 @@
+.__CLASS__-game canvas{
+  display:block;width:100%;margin-bottom:10px;
+  border:1px solid var(--line);
+  image-rendering:pixelated;
+}
+.__CLASS__-game .btn{width:100%;min-height:44px;margin-bottom:10px;touch-action:manipulation}

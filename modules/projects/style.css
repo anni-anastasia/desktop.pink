@@ -1,0 +1,10 @@
+.proj{
+  display:flex;gap:12px;align-items:flex-start;
+  padding:9px 10px;margin-bottom:8px;
+  border:1px solid var(--line);
+  background:color-mix(in srgb,var(--raised) 50%,transparent);
+}
+.proj .glyph{color:var(--accent);font-size:15px;line-height:1.4}
+.proj .name{font-weight:600}
+.proj .desc{color:var(--muted);font-size:12px}
+

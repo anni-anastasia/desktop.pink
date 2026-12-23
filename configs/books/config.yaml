@@ -1,0 +1,5 @@
+# Put your .epub files into files/, also in subfolders. Visitors read them in the browser.
+# The complete text is public: only use books you are allowed to share.
+label: Books
+window:
+  title: C:\BOOKS

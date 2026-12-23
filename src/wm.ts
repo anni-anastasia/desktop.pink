@@ -1,7 +1,7 @@
 // Window manager: pure state, no DOM access except localStorage.
 import type { Site } from './types';
 
-// Window ids: the id of an app, "post:<slug>" or "error".
+// Window ids: the id of an app ("blog"), a sub-window ("blog/hello-world") or "error".
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Win extends Rect { id: string; z: number; min: boolean; max: boolean }
 
@@ -10,16 +10,14 @@ export type Action =
   | { type: 'rect'; id: string; rect: Partial<Rect> }
   | { type: 'history'; id: string | null; back: boolean };
 
-const DEFAULTS: Record<string, Rect> = {
-  projects: { x: 470, y: 160, w: 510, h: 370 },
-  socials: { x: 230, y: 300, w: 400, h: 280 },
-  blog: { x: 200, y: 90, w: 580, h: 400 },
-  post: { x: 260, y: 40, w: 700, h: 560 },
-  error: { x: 320, y: 180, w: 400, h: 230 },
-};
+const ERROR: Rect = { x: 320, y: 180, w: 400, h: 230 };
 
-const kind = (id: string) => (id.startsWith('post:') ? 'post' : id);
-export const slugOf = (id: string) => (id.startsWith('post:') ? id.slice(5) : null);
+export const split = (id: string): [app: string, sub: string | null] => {
+  const i = id.indexOf('/');
+  return i < 0 ? [id, null] : [id.slice(0, i), id.slice(i + 1)];
+};
+// All sub-windows of an app share one remembered position.
+const kind = (id: string) => (split(id)[1] ? `${split(id)[0]}/*` : id);
 
 /* ---------- Remember positions ---------- */
 
@@ -46,16 +44,14 @@ export function persist(site: Site, wins: Win[]) {
 /* ---------- Addresses ---------- */
 
 export function pathFor(site: Site, win: Win | undefined): string {
-  const slug = win && slugOf(win.id);
-  if (slug) return `${site.base}/blog/${slug}`;
   return win && win.id !== 'error' ? `${site.base}/${win.id}` : `${site.base}/`;
 }
 
 export function windowFor(site: Site, pathname: string): string | null {
   const path = pathname.slice(site.base.length).replace(/^\/|\/$/g, '');
-  const slug = path.match(/^blog\/([^/]+)$/)?.[1];
-  if (slug) return site.posts.some((p) => p.slug === slug) ? `post:${slug}` : null;
-  return site.apps.some((a) => a.id === path && a.kind !== 'link') ? path : null;
+  const [id, sub] = split(path);
+  const app = site.apps.find((a) => a.id === id && !a.url);
+  return app && (!sub || app.routes.some((r) => r.path === sub)) ? path : null;
 }
 
 /* ---------- State ---------- */
@@ -67,14 +63,22 @@ export function focused(wins: Win[]): Win | undefined {
 function initialRect(site: Site, wins: Win[], id: string): Rect {
   const k = kind(id);
   const s = saved(site)[k];
-  const index = site.apps.findIndex((a) => a.id === id);
+  const [appId, sub] = split(id);
+  const index = site.apps.findIndex((a) => a.id === appId);
   const app = site.apps[index];
+  const size = (sub && app?.subWindow) || app;
   const rect = s && [s.x, s.y, s.w, s.h].every(Number.isFinite)
     ? s
-    : DEFAULTS[k] ?? { x: 130 + (index % 6) * 56, y: 52 + (index % 6) * 40, w: app?.width ?? 440, h: app?.height ?? 330 };
-  // Several posts open with an offset, so that they do not cover each other.
+    : size
+      ? { x: size.x ?? 215 + (index % 6) * 48, y: size.y ?? 52 + (index % 6) * 40, w: size.width, h: size.height }
+      : ERROR;
+  // Several sub-windows open with an offset, so that they do not cover each other.
   const same = wins.filter((w) => kind(w.id) === k).length;
-  return { ...rect, x: rect.x + same * 28, y: rect.y + same * 28 };
+  const x = rect.x + same * 28;
+  const y = rect.y + same * 28;
+  if (s) return { ...rect, x, y };
+  // The first position is completely visible, if the screen is large enough. 54 is the taskbar.
+  return { ...rect, x: Math.max(8, Math.min(x, innerWidth - rect.w - 8)), y: Math.max(8, Math.min(y, innerHeight - 54 - rect.h - 8)) };
 }
 
 export const createReducer = (site: Site) => {

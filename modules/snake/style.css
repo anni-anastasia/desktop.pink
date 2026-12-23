@@ -1,0 +1,41 @@
+.snake,.snake-main{display:flex;flex-direction:column;min-height:0}
+.snake{height:100%}
+.snake-main{flex:1;gap:12px}
+.snake-stage{
+  position:relative;flex:1;min-width:0;min-height:0;
+  display:grid;place-items:center;overflow:hidden;
+  container-type:size;
+  touch-action:none;user-select:none;-webkit-user-select:none;
+}
+.snake-board{border:2px dashed var(--line)}
+.snake-board.snake-walls{border:2px solid var(--bevel-light)}
+.snake-board:focus-visible{outline:none;border-color:var(--accent)}
+.snake-board canvas{display:block;image-rendering:pixelated}
+.snake-overlay{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  text-align:center;pointer-events:none;
+}
+.snake-shown{background:color-mix(in srgb,var(--surface) 70%,transparent)}
+.snake-overlay .btn{pointer-events:auto}
+.snake-overlay strong{font-family:var(--font-display);font-size:16px;color:var(--accent-light)}
+.snake-hint{font-size:12px}
+@container (max-height:150px){.snake-hint{display:none}}
+
+/* Buttons for touch */
+.snake-pad,.snake-touch{display:none}
+@media (pointer:coarse){
+  .snake-keys{display:none}
+  .snake-touch{display:inline}
+  .snake-pad{
+    display:grid;gap:4px;align-self:center;
+    grid-template:'. up .' 48px 'left toggle right' 48px '. down .' 48px / 60px 60px 60px;
+    touch-action:none;user-select:none;-webkit-user-select:none;
+  }
+  .snake-up{grid-area:up}
+  .snake-down{grid-area:down}
+  .snake-left{grid-area:left}
+  .snake-right{grid-area:right}
+  .snake-toggle{grid-area:toggle}
+}
+@media (pointer:coarse) and (orientation:landscape){.snake-main{flex-direction:row}}

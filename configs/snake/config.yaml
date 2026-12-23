@@ -1,0 +1,6 @@
+label: Snake
+
+settings:
+  speed: 5       # 1 (slow) to 10 (fast)
+  grid: 17       # fields per side, 10 to 30
+  walls: true    # true: walls are deadly, false: the snake comes out on the other side

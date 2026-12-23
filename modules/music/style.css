@@ -1,0 +1,46 @@
+.music-player{padding:12px;margin-bottom:14px;background:var(--panel);border:2px solid;border-color:var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark)}
+.music-now{display:flex;align-items:center;gap:12px}
+.music-cover{flex:none;display:grid;place-items:center;width:72px;height:72px;object-fit:cover;font-size:32px;color:var(--accent);background:var(--raised);border:1px solid var(--line)}
+.music-text{flex:1;min-width:0}
+.music-title{font-weight:600;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.music-artist{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.music-seek{display:flex;align-items:center;gap:10px;margin:8px 0;color:var(--soft);font-size:12px}
+.music-buttons,.music-volume{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.music-volume{flex:1 1 120px;flex-wrap:nowrap}
+.music-main{min-width:48px;color:var(--accent)}
+.win-content .music-broken{margin:8px 0 0;color:var(--muted);font-size:12px}
+.music-broken:empty{display:none}
+
+/* Sliders. The rules for Chrome/Safari and Firefox cannot be combined. */
+.music-range{-webkit-appearance:none;appearance:none;flex:1;width:100%;min-width:60px;height:28px;background:none;cursor:pointer}
+.music-range:disabled{opacity:.5;cursor:default}
+.music-range::-webkit-slider-runnable-track{
+  height:10px;border:2px solid;border-color:var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  background:linear-gradient(90deg,var(--accent-dark) var(--music-filled),var(--surface) var(--music-filled));
+}
+.music-range::-moz-range-track{
+  box-sizing:border-box;height:10px;border:2px solid;border-color:var(--bevel-dark) var(--bevel-light) var(--bevel-light) var(--bevel-dark);
+  background:linear-gradient(90deg,var(--accent-dark) var(--music-filled),var(--surface) var(--music-filled));
+}
+.music-range::-webkit-slider-thumb{
+  -webkit-appearance:none;appearance:none;width:14px;height:22px;margin-top:-8px;background:var(--raised);
+  border:2px solid;border-color:var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+}
+.music-range::-moz-range-thumb{
+  box-sizing:border-box;width:14px;height:22px;border-radius:0;background:var(--raised);
+  border:2px solid;border-color:var(--bevel-light) var(--bevel-dark) var(--bevel-dark) var(--bevel-light);
+}
+
+/* Taskbar. The negative margin uses the padding of the tray, so that large buttons fit. */
+.music-tray{display:flex;align-items:center;gap:8px;margin:-6px 0}
+.music-tray-title{max-width:150px;min-height:32px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.music-tray-title:hover{color:var(--accent-light)}
+@media (max-width:760px){
+  .music-range{height:44px}
+  .music-range::-webkit-slider-thumb{width:22px;height:30px;margin-top:-12px}
+  .music-range::-moz-range-thumb{width:22px;height:30px}
+  .music-tray-title{max-width:90px;min-height:44px}
+}
+@media (max-width:480px){
+  .music-tray-title{display:none}
+}

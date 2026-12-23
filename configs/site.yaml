@@ -1,0 +1,37 @@
+# Saving is enough: the website rebuilds itself.
+# After a mistake the last working version stays online, and the log names file and line.
+
+title: my desktop                   # browser tab, start menu, link previews
+url: https://example.org            # address of your website
+lang: en                            # en or de (other languages: see "strings" in the README)
+description: My desktop on the internet.
+
+# Colors: pink, classic, amber or mint
+theme: pink
+
+# Background: stars, color or image. All options are in the README.
+background: stars
+
+# Icons on the desktop and in the start menu, in this order.
+# Every name is a folder next to this file with its own config.yaml.
+desktop:
+  - about
+  - projects
+  - blog
+  - socials
+  - now
+  - music
+  - gallery
+  - books
+  - snake
+  - github
+
+# Windows that are open at the start. The first one is on top.
+# Phones open only the first one.
+start_windows:
+  - about
+  - projects
+
+# Words that must never appear on your website. Create the file configs/_private/blocklist.txt
+# with one term per line, and remove the "#" in front of the next line.
+# blocklist: _private/blocklist.txt

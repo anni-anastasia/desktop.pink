@@ -1,16 +1,19 @@
-// Reads and checks everything in the content folder.
+// Reads and checks everything in the configs folder.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import YAML from 'yaml';
 import { messages, UI } from './messages.mjs';
 import { loadTheme, skyColors } from './theme.mjs';
-import { plainText, renderMarkdown, resolvePath } from './markdown.mjs';
+import { createCache } from './cache.mjs';
+import { connectHosts, createContext, hidden, importModule, listModules, segment, SLUG } from './modules.mjs';
+import { isMap, isText, publicSettings, readSettings } from './settings.mjs';
 
 const require = createRequire(import.meta.url);
-const BUILTIN = ['projects', 'socials', 'blog'];
-const RESERVED = [...BUILTIN, 'assets', 'media', 'error'];
+// Names with their own meaning in the address or in the configs folder.
+export const RESERVED = ['assets', 'media', 'error', 'icons'];
 const SITE_KEYS = ['title', 'url', 'lang', 'description', 'theme', 'background', 'desktop', 'start_windows', 'dont_click', 'strings', 'blocklist'];
+const CONFIG_KEYS = ['use', 'enabled', 'label', 'icon', 'description', 'window', 'settings', 'strings'];
 const IMAGE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const ICONS = { mail: 'M2 4h20v16H2V4zm2 3.2V18h16V7.2l-8 6-8-6zM5.4 6l6.6 5 6.6-5H5.4z' };
 
@@ -29,33 +32,19 @@ export async function detectLang(contentDir) {
   return raw.match(/^lang:\s*["']?([\w-]+)/m)?.[1] ?? 'en';
 }
 
-const isText = (v) => (typeof v === 'string' && v.trim() !== '') || typeof v === 'number';
-const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const hidden = (name) => /^[._]/.test(name) || name.endsWith('~');
 const exists = (f) => fs.access(f).then(() => true, () => false);
 
-function safeUrl(value, base) {
-  if (typeof value !== 'string') return null;
-  const v = value.trim();
-  if (/^\/(?!\/)/.test(v)) return base + v;
-  try {
-    return ['https:', 'http:', 'mailto:', 'tel:', 'matrix:', 'xmpp:'].includes(new URL(v).protocol) ? v : null;
-  } catch {
-    return null;
-  }
-}
-
-function validDate(s) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T12:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
-}
-
-export async function loadContent(contentDir) {
+// cfg: { contentDir, modulesDir, cacheDir, url (optional, replaces the address in site.yaml) }
+export async function loadContent(cfg) {
+  const { contentDir, modulesDir } = cfg;
   const t = messages(await detectLang(contentDir));
   const problems = [];
   const warnings = [];
-  const media = new Map(); // file in the content folder -> path on the website
+  const media = new Map(); // path on the website -> file
+  const files = new Map(); // path on the website -> text
+  const secrets = new Map(); // name -> value
+  const connect = new Set(); // hosts the browser may contact
+  const cache = createCache(cfg.cacheDir);
   const ctx = { t, problems, warnings };
 
   const parseYaml = (raw, label, lineOffset = 0) => {
@@ -75,7 +64,8 @@ export async function loadContent(contentDir) {
     try {
       raw = await fs.readFile(path.join(contentDir, name), 'utf8');
     } catch (e) {
-      if (!(optional && e.code === 'ENOENT')) problems.push(t.unreadable(name, e.code));
+      if (optional && e.code === 'ENOENT') return null;
+      problems.push(t.unreadable(name, e.code));
       return undefined;
     }
     // Some editors empty a file for a moment while saving. Never publish that state.
@@ -104,7 +94,7 @@ export async function loadContent(contentDir) {
 
   /* ---------- site.yaml ---------- */
 
-  let site = await readYaml('site.yaml');
+  const site = await readYaml('site.yaml', false);
   if (!isMap(site)) {
     if (site !== undefined) problems.push(t.mapping('site.yaml'));
     // Without this file every further message would be a consequential error.
@@ -117,7 +107,7 @@ export async function loadContent(contentDir) {
   if (!isText(site.url)) problems.push(t.required('site.yaml', 'url'));
   else if (!/^https?:\/\/[^/\s?#]+(\/[\w.~-]+)*\/?$/.test(site.url)) problems.push(t.siteUrl);
   else {
-    url = site.url.replace(/\/$/, '');
+    url = String(cfg.url ?? site.url).replace(/\/$/, '');
     base = new URL(url).pathname.replace(/\/$/, '');
   }
 
@@ -135,8 +125,8 @@ export async function loadContent(contentDir) {
     // Rejects "../x" as well as hidden and "_private" folders.
     if (parts.some(hidden) || !IMAGE.test(name) || !(await exists(file))) return null;
     const target = `/media/${parts.join('/')}`;
-    media.set(file, target);
-    return base + target.split('/').map(encodeURIComponent).join('/');
+    media.set(target, file);
+    return base + segment(target);
   };
 
   const icon = async (value, label) => {
@@ -184,183 +174,113 @@ export async function loadContent(contentDir) {
     } else if (type !== 'color') problems.push(t.oneOf(L, type, ['stars', 'image', 'color']));
   }
 
-  /* ---------- Markdown folders: pages/ and blog/ ---------- */
+  /* ---------- Modules: every folder with a config.yaml is an icon on the desktop ---------- */
 
-  const readDocs = async (folder) => {
-    const dir = path.join(contentDir, folder);
-    let entries = [];
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true });
-    } catch (e) {
-      if (e.code !== 'ENOENT') problems.push(t.unreadable(`${folder}/`, e.code));
-    }
-    const docs = [];
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-      if (hidden(entry.name)) continue;
-      let id, file, assetDir;
-      if (entry.isDirectory()) {
-        id = entry.name;
-        assetDir = path.join(dir, id);
-        file = path.join(assetDir, 'index.md');
-      } else if (entry.isFile() && entry.name.endsWith('.md')) {
-        id = entry.name.slice(0, -3);
-        file = path.join(dir, entry.name);
-      } else continue;
+  const available = await listModules(modulesDir);
+  const known = [];
+  for (const e of await fs.readdir(contentDir, { withFileTypes: true })) {
+    if (!e.isDirectory() || hidden(e.name) || e.name === 'icons') continue;
+    if (await exists(path.join(contentDir, e.name, 'config.yaml')) || available.includes(e.name)) known.push(e.name);
+    else warnings.push(t.noConfig(e.name));
+  }
+  known.sort();
 
-      const label = path.relative(contentDir, file);
-      let raw;
-      try {
-        raw = (await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
-      } catch (e) {
-        if (e.code === 'ENOENT') warnings.push(t.noIndex(label));
-        else problems.push(t.unreadable(label, e.code));
-        continue;
-      }
-      const m = raw.match(/^---\n([\s\S]*?)\n---[ \t]*(?:\n|$)/);
-      if (!m) {
-        problems.push(t.frontMatter(label));
-        continue;
-      }
-      const meta = parseYaml(m[1], label, 1);
-      if (meta === undefined) continue;
-      if (!isMap(meta)) {
-        problems.push(t.mapping(label));
-        continue;
-      }
-      if (meta.draft != null && typeof meta.draft !== 'boolean') {
-        problems.push(t.bool(`${label}: draft`));
-        continue;
-      }
-      if (meta.draft === true) continue;
-      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) {
-        problems.push(t.slug(label, id));
-        continue;
-      }
-      if (docs.some((d) => d.id === id)) {
-        problems.push(t.duplicate(label, id));
-        continue;
-      }
-      if (!isText(meta.title)) problems.push(t.required(label, 'title'));
-      docs.push({ id, label, meta, assetDir, body: raw.slice(m[0].length), title: String(meta.title ?? '') });
-    }
-    return docs;
-  };
-
-  const pages = [];
-  for (const d of await readDocs('pages')) {
-    if (RESERVED.includes(d.id)) {
-      problems.push(t.reserved(d.label, d.id));
-      continue;
-    }
-    checkKeys(d.meta, ['title', 'window_title', 'icon', 'width', 'height', 'draft', 'description'], d.label);
-    const html = renderMarkdown(d.body, d.assetDir ? `${base}/${d.id}` : base, base);
-    pages.push({
-      ...d, html,
-      description: isText(d.meta.description) ? String(d.meta.description) : shorten(plainText(html)),
-      width: number(d.meta.width, 440, 260, 1600, `${d.label}: width`),
-      height: number(d.meta.height, 330, 160, 1200, `${d.label}: height`),
-    });
+  const wanted = [];
+  for (const id of site.desktop == null ? known : list(site.desktop, 'site.yaml: desktop')) {
+    if (!known.includes(id)) problems.push(t.oneOf('site.yaml: desktop', isMap(id) ? JSON.stringify(id) : id, known));
+    else if (wanted.includes(id)) problems.push(t.duplicate('site.yaml: desktop', id));
+    else wanted.push(id);
   }
 
-  let posts = [];
-  for (const d of await readDocs('blog')) {
-    checkKeys(d.meta, ['title', 'date', 'tags', 'description', 'cover', 'draft'], d.label);
-    const date = String(d.meta.date ?? '');
-    if (!validDate(date)) problems.push(t.date(d.label));
-    const dir = d.assetDir ? `${base}/blog/${d.id}` : `${base}/blog`;
-    const html = renderMarkdown(d.body, dir, base);
-    posts.push({
-      slug: d.id, title: d.title, date, html, assetDir: d.assetDir, label: d.label,
-      tags: list(d.meta.tags, `${d.label}: tags`).map(String),
-      description: isText(d.meta.description) ? String(d.meta.description) : shorten(plainText(html)),
-      cover: isText(d.meta.cover) ? resolvePath(String(d.meta.cover), dir, base) : null,
-    });
-  }
-  posts.sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
-
-  /* ---------- socials.yaml, projects.yaml ---------- */
-
-  const socials = [];
-  for (const [i, s] of list(await readYaml('socials.yaml', true), 'socials.yaml').entries()) {
-    const label = `socials.yaml: ${isText(s?.name) ? s.name : `#${i + 1}`}`;
-    if (!isMap(s)) {
-      problems.push(t.mapping(label));
-      continue;
-    }
-    checkKeys(s, ['name', 'url', 'label', 'icon'], label);
-    if (!isText(s.name)) problems.push(t.required(label, 'name'));
-    const link = safeUrl(s.url, base);
-    if (!link) problems.push(t.link(label));
-    socials.push({
-      name: String(s.name ?? ''), url: link,
-      label: isText(s.label) ? String(s.label) : String(s.url ?? '').replace(/^(https?:\/\/(www\.)?|mailto:|tel:)/, '').replace(/\/$/, ''),
-      icon: await icon(s.icon, label),
-    });
-  }
-
-  const projects = [];
-  for (const [i, p] of list(await readYaml('projects.yaml', true), 'projects.yaml').entries()) {
-    const label = `projects.yaml: ${isText(p?.name) ? p.name : `#${i + 1}`}`;
-    if (!isMap(p)) {
-      problems.push(t.mapping(label));
-      continue;
-    }
-    checkKeys(p, ['name', 'url', 'description', 'tags', 'icon'], label);
-    if (!isText(p.name)) problems.push(t.required(label, 'name'));
-    const link = p.url == null ? null : safeUrl(p.url, base);
-    if (p.url != null && !link) problems.push(t.link(label));
-    projects.push({
-      name: String(p.name ?? ''), url: link,
-      description: isText(p.description) ? String(p.description) : '',
-      tags: list(p.tags, `${label}: tags`).map(String),
-      icon: await icon(p.icon, label),
-    });
-  }
-
-  /* ---------- Desktop: which icons and windows exist ---------- */
-
-  const DEFAULT_ICON = { projects: '▤', socials: '✶', blog: '✎' };
-  const DEFAULT_TITLE = { projects: strings.projects.toUpperCase(), socials: `${strings.socials.toUpperCase()}.LNK`, blog: 'C:\\BLOG' };
-  const known = [...pages.map((p) => p.id), ...BUILTIN];
   const apps = [];
-  for (const [i, entry] of (site.desktop == null ? known : list(site.desktop, 'site.yaml: desktop')).entries()) {
-    const e = isMap(entry) ? entry : { id: entry };
-    const label = `site.yaml: desktop: ${isText(e.label ?? e.id) ? e.label ?? e.id : `#${i + 1}`}`;
-    checkKeys(e, ['id', 'link', 'label', 'title', 'icon'], label);
-    if (e.link != null) {
-      const link = safeUrl(e.link, base);
-      if (!link) problems.push(t.link(label));
-      if (!isText(e.label)) problems.push(t.required(label, 'label'));
-      apps.push({ id: `link-${i}`, kind: 'link', label: String(e.label ?? ''), title: '', icon: (await icon(e.icon, label)) ?? { text: '↗' }, url: link });
+  let refresh = null;
+  for (const id of known) {
+    const label = `${id}/config.yaml`;
+    if (!SLUG.test(id)) {
+      problems.push(t.slug(id, id));
       continue;
     }
-    if (!known.includes(e.id)) {
-      problems.push(t.oneOf('site.yaml: desktop', e.id, known));
+    if (RESERVED.includes(id)) {
+      problems.push(t.reserved(id, id));
       continue;
     }
-    if (apps.some((a) => a.id === e.id)) {
-      problems.push(t.duplicate('site.yaml: desktop', e.id));
+    const config = (await readYaml(label, true)) ?? {};
+    if (!isMap(config)) {
+      problems.push(t.mapping(label));
       continue;
     }
-    const page = pages.find((p) => p.id === e.id);
-    const name = String(e.label ?? page?.title ?? strings[e.id]);
-    apps.push({
-      id: e.id,
-      kind: page ? 'page' : e.id,
-      label: name,
-      title: String(e.title ?? page?.meta.window_title ?? (page ? `${name.toUpperCase()}.TXT` : DEFAULT_TITLE[e.id])),
-      icon: (await icon(e.icon ?? page?.meta.icon, page && e.icon == null ? page.label : label)) ?? { text: DEFAULT_ICON[e.id] ?? '▣' },
-      ...(page ? { html: page.html, width: page.width, height: page.height, description: page.description, assetDir: page.assetDir, source: page.label } : {}),
-    });
-  }
-  if (!apps.some((a) => a.id === 'blog') && posts.length) {
-    warnings.push(t.unusedPosts);
-    posts = [];
-  }
+    if (config.enabled != null && typeof config.enabled !== 'boolean') problems.push(t.bool(`${label}: enabled`));
+    if (config.enabled === false) continue;
+    if (!wanted.includes(id)) {
+      warnings.push(t.unlisted(id));
+      continue;
+    }
+    checkKeys(config, CONFIG_KEYS, label);
+    const use = config.use ?? id;
+    if (!available.includes(use)) {
+      problems.push(t.noModule(label, use, available));
+      continue;
+    }
 
-  const windows = apps.filter((a) => a.kind !== 'link').map((a) => a.id);
+    try {
+      const module = await importModule(modulesDir, use);
+      const dir = path.join(contentDir, id);
+      const texts = { ...module.strings?.en, ...(/^de\b/i.test(lang) ? module.strings?.de : {}) };
+      if (config.strings != null && !isMap(config.strings)) problems.push(t.mapping(`${label}: strings`));
+      else for (const [k, v] of Object.entries(config.strings ?? {})) {
+        if (!Object.hasOwn(texts, k)) warnings.push(t.unknownKey(`${label}: strings`, k));
+        else texts[k] = String(v);
+      }
+
+      const fields = module.settings ?? {};
+      const before = problems.length;
+      const settings = await readSettings(fields, config.settings, `${label}: settings`, {
+        t, problems, warnings, base, icon, image: (name) => imageFile(path.join(id, name)),
+      });
+      const win = config.window ?? {};
+      if (!isMap(win)) problems.push(t.mapping(`${label}: window`));
+      else checkKeys(win, ['title', 'width', 'height'], `${label}: window`);
+      const width = number(win.width, module.window?.width ?? 440, 260, 1600, `${label}: window: width`);
+      const height = number(win.height, module.window?.height ?? 330, 160, 1200, `${label}: window: height`);
+      const name = String(config.label ?? (id === use ? texts.label : null) ?? id);
+      const appIcon = (await icon(config.icon, label)) ?? (await icon(module.icon, use)) ?? { text: '▣' };
+      if (problems.length > before) continue; // load() can rely on valid settings
+
+      const result = (await module.load?.(createContext({
+        id, dir, module, settings, strings: texts,
+        core: { t, problems, warnings, base, lang, cache, secrets, media, files, parseYaml, site: { title: String(site.title), url, description: String(site.description ?? '') } },
+      }))) ?? {};
+      for (const host of connectHosts(module, settings)) connect.add(host);
+      const minutes = typeof module.refresh === 'function' ? module.refresh(settings) : module.refresh;
+      if (minutes) refresh = Math.min(refresh ?? Infinity, Math.max(1, minutes));
+
+      apps.push({
+        id, module: use, label: name, icon: appIcon, width, height,
+        title: String(win.title ?? module.window?.title ?? name.toUpperCase()),
+        ...(module.window?.x == null ? {} : { x: module.window.x, y: module.window.y }),
+        ...(module.subWindow ? { subWindow: module.subWindow } : {}),
+        ...(result.link ? { url: result.link } : {}),
+        strings: texts,
+        settings: publicSettings(fields, settings),
+        data: result.data ?? null,
+        // Only for the generator:
+        description: String(config.description ?? result.description ?? ''),
+        fallback: result.fallback ?? '',
+        routes: result.routes ?? [],
+        head: result.head ?? [],
+        homeHead: result.homeHead ?? [],
+      });
+    } catch (e) {
+      problems.push(t.moduleFailed(id, use, e.message));
+      if (process.env.DEBUG) console.error(e);
+    }
+  }
+  apps.sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
+
+  const windows = apps.filter((a) => !a.url).map((a) => a.id);
   const startWindows = site.start_windows == null ? windows.slice(0, 1) : list(site.start_windows, 'site.yaml: start_windows');
-  for (const id of startWindows) if (!windows.includes(id)) problems.push(t.oneOf('site.yaml: start_windows', id, windows));
+  // A module with a mistake is missing here, that would only be a consequential error.
+  if (!problems.length) for (const id of startWindows) if (!windows.includes(id)) problems.push(t.oneOf('site.yaml: start_windows', id, windows));
 
   let dontClick = [strings.dont_click_answer];
   if (site.dont_click === false) dontClick = [];
@@ -383,17 +303,13 @@ export async function loadContent(contentDir) {
   if (problems.length) throw new ContentError(problems);
 
   return {
-    t, warnings, posts, theme, media, terms, base,
-    apps,
+    t, warnings, theme, media, files, terms, secrets, base, apps, cache, refresh, connect: [...connect].sort(),
     site: {
       title: String(site.title), url, base, lang, description: String(site.description ?? ''),
-      background, strings, dontClick, startWindows, socials, projects,
-      apps: apps.map(({ assetDir, source, description, ...a }) => a),
-      posts: posts.map(({ slug, title, date, tags, description }) => ({ slug, title, date, tags, description })),
+      background, strings, dontClick, startWindows,
+      apps: apps.map(({ description, fallback, head, homeHead, routes, ...a }) => ({
+        ...a, routes: routes.map(({ path: p, title, windowTitle }) => ({ path: p, title, windowTitle })),
+      })),
     },
   };
-}
-
-function shorten(text) {
-  return text.length > 180 ? `${text.slice(0, 177).trimEnd()}…` : text;
 }

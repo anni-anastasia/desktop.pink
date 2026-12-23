@@ -1,0 +1,29 @@
+name: desktop-pink
+
+services:
+  desktop:
+    build: .
+    image: desktop.pink:local
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - ./configs:/content:ro
+      - site:/dist
+    # Keys for modules, see MODULES.md
+    env_file:
+      - path: .env
+        required: false
+    # Set to "true" if changes are not noticed (Docker Desktop on Windows or macOS).
+    environment:
+      WATCH_POLLING: "false"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  site:

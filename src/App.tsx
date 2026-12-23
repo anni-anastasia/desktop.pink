@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from 'react';
 import type { AppEntry, Boot } from './types';
-import { createReducer, focused, pathFor, persist, slugOf, windowFor, type Win } from './wm';
+import { createReducer, focused, pathFor, persist, split, windowFor, type Win } from './wm';
 import { Window } from './Window';
 import { Sky } from './Sky';
 import { Glyph } from './Glyph';
-import { Blog, Html, PostView, Projects, Socials } from './apps';
+import { hasTray, ModuleTray, ModuleView, preload } from './modules';
 
 const MOBILE = 760;
 const viewport = () => ({ w: window.innerWidth, h: window.innerHeight });
@@ -37,15 +37,32 @@ export function App({ boot }: { boot: Boot }) {
   const menuRef = useRef<HTMLElement>(null);
   const startRef = useRef<HTMLButtonElement>(null);
   const nav = useRef({ skip: true, ids: new Set<string>(), step: Number(history.state?.step ?? 0) });
+  const [visible, setVisible] = useState(!document.hidden);
   const mobile = view.w <= MOBILE;
   const top = focused(wins);
 
   const appOf = (id: string) => site.apps.find((a) => a.id === id);
-  const titleOf = (id: string) => {
-    const slug = slugOf(id);
-    return slug ? `${slug}.md` : appOf(id)?.title ?? strings.error_title;
+  const routeOf = (id: string) => {
+    const [appId, sub] = split(id);
+    return sub ? appOf(appId)?.routes.find((r) => r.path === sub) : undefined;
   };
-  const launch = (id: string) => { dispatch({ type: 'open', id }); setMenu(false); };
+  const titleOf = (id: string) => {
+    const route = routeOf(id);
+    return route ? route.windowTitle ?? route.title : appOf(id)?.title ?? strings.error_title;
+  };
+  const launch = (id: string) => {
+    const [appId, sub] = split(id);
+    const app = appOf(appId);
+    if (!app || app.url || (sub && !routeOf(id))) return;
+    dispatch({ type: 'open', id });
+    setMenu(false);
+  };
+  const close = (id: string) => dispatch({ type: 'close', id });
+
+  useEffect(() => {
+    const t = setTimeout(() => preload(site.apps), 300);
+    return () => clearTimeout(t);
+  }, [site]);
 
   useEffect(() => {
     const onResize = () => setView(viewport());
@@ -55,9 +72,11 @@ export function App({ boot }: { boot: Boot }) {
       Object.assign(nav.current, { skip: true, step });
       dispatch({ type: 'history', id: windowFor(site, location.pathname), back });
     };
+    const onVisible = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onVisible);
     addEventListener('resize', onResize);
     addEventListener('popstate', onPop);
-    return () => { removeEventListener('resize', onResize); removeEventListener('popstate', onPop); };
+    return () => { document.removeEventListener('visibilitychange', onVisible); removeEventListener('resize', onResize); removeEventListener('popstate', onPop); };
   }, [site]);
 
   // Address and title follow the active window, so that every window can be linked.
@@ -68,8 +87,7 @@ export function App({ boot }: { boot: Boot }) {
     n.skip = false;
     n.ids = new Set(wins.map((w) => w.id));
     if (top?.id === 'error') return;
-    const slug = top && slugOf(top.id);
-    const name = slug ? site.posts.find((p) => p.slug === slug)?.title : top && appOf(top.id)?.label;
+    const name = top && (routeOf(top.id)?.title ?? appOf(top.id)?.label);
     const path = pathFor(site, top);
     // The start page keeps its address until a window is opened or focused.
     if (skip) {
@@ -109,27 +127,28 @@ export function App({ boot }: { boot: Boot }) {
   }, [menu]);
 
   const content = (id: string) => {
-    const slug = slugOf(id);
-    if (slug) return <PostView slug={slug} site={site} initial={boot.post} />;
-    const app = appOf(id);
-    switch (app?.kind) {
-      case 'page': return <Html html={app.html ?? ''} />;
-      case 'projects': return <Projects site={site} />;
-      case 'socials': return <Socials site={site} />;
-      case 'blog': return <Blog site={site} onOpen={(s) => launch(`post:${s}`)} />;
-      default: return (
-        <>
-          <p><strong>{strings.not_found}</strong></p>
-          <p>{strings.not_found_text} <code>{location.pathname}</code></p>
-          <p><a href={`${site.base}/`}>{strings.back}</a></p>
-        </>
+    const [appId, sub] = split(id);
+    const app = appOf(appId);
+    if (app) {
+      return (
+        <ModuleView
+          boot={boot} app={app} sub={sub} active={visible && top?.id === id}
+          open={launch} close={() => close(id)} toast={setToast}
+        />
       );
     }
+    return (
+      <>
+        <p><strong>{strings.not_found}</strong></p>
+        <p>{strings.not_found_text} <code>{location.pathname}</code></p>
+        <p><a href={`${site.base}/`}>{strings.back}</a></p>
+      </>
+    );
   };
 
   const launcher = (a: AppEntry, className?: string) => {
     const inner = <><Glyph icon={a.icon} /><span className="label">{a.label}</span></>;
-    return a.kind === 'link'
+    return a.url
       ? <a className={className} key={a.id} href={a.url} target="_blank" rel="noopener noreferrer" onClick={() => setMenu(false)}>{inner}</a>
       : <button className={className} key={a.id} onClick={() => launch(a.id)}>{inner}</button>;
   };
@@ -180,7 +199,12 @@ export function App({ boot }: { boot: Boot }) {
             </button>
           ))}
         </div>
-        <div className="tray"><span className="net-dot" aria-hidden="true">◈</span><Clock lang={site.lang} /></div>
+        <div className="tray">
+          {site.apps.filter(hasTray).map((a) => (
+            <ModuleTray key={a.id} boot={boot} app={a} active={visible} open={launch} close={() => close(a.id)} toast={setToast} />
+          ))}
+          <span className="net-dot" aria-hidden="true">◈</span><Clock lang={site.lang} />
+        </div>
       </div>
 
       <div className="toast" role="status" hidden={!toast}>{toast}</div>

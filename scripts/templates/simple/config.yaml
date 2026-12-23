@@ -1,0 +1,5 @@
+# label: Another name
+# icon: ★
+
+settings:
+  intro: Hello from configs/__NAME__/config.yaml

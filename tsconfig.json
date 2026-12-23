@@ -9,7 +9,8 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    "paths": { "@kit": ["./src/kit.tsx"] }
   },
-  "include": ["src"]
+  "include": ["src", "modules"]
 }

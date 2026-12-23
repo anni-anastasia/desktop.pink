@@ -10,7 +10,6 @@ import { favicon, themeCss } from './theme.mjs';
 
 export { ContentError } from './content.mjs';
 
-const ASSETS = /\.(png|jpe?g|webp|gif|avif|svg|mp4|webm|mp3|ogg|pdf|txt|zip)$/i;
 const TEXT = /\.(html|json|xml|txt|svg|js|css)$/i;
 const KEEP_RELEASES = 3;
 const MARKER = '.desktop-pink';
@@ -20,48 +19,52 @@ async function write(file, text) {
   await fs.writeFile(file, text);
 }
 
-async function copyAssets(from, to, label, { t, warnings }) {
-  for (const e of await fs.readdir(from, { withFileTypes: true })) {
-    if (/^[._]/.test(e.name) || e.name.endsWith('~') || e.name.endsWith('.md')) continue;
-    if (e.isDirectory()) await copyAssets(path.join(from, e.name), path.join(to, e.name), `${label}/${e.name}`, { t, warnings });
-    else if (e.isFile() && ASSETS.test(e.name)) {
-      await fs.mkdir(to, { recursive: true });
-      await fs.copyFile(path.join(from, e.name), path.join(to, e.name));
-    } else warnings.push(t.fileType(`${label}/${e.name}`));
-  }
-}
-
-/* ---------- Blocklist ---------- */
+/* ---------- Checks: blocklist and secrets ---------- */
 
 // Removes invisible characters, so that they cannot hide a term.
 const normalize = (s) => s.normalize('NFKC').replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '').toLowerCase();
 
-async function checkBlocklist(dir, terms, t) {
-  const hits = new Map();
+// Calls visit(name, text) for everything that will be public. "text" is null for images and other media.
+async function eachFile(dir, media, visit) {
+  const read = async (full, name) => visit(name, TEXT.test(name) ? await fs.readFile(full, 'utf8') : null);
   for (const e of await fs.readdir(dir, { withFileTypes: true, recursive: true })) {
     const full = path.join(e.parentPath, e.name);
-    const rel = path.relative(dir, full);
-    const haystack = [normalize(rel)];
-    if (e.isFile() && TEXT.test(e.name)) {
-      const text = await fs.readFile(full, 'utf8');
+    if (e.isFile()) await read(full, path.relative(dir, full));
+    else visit(path.relative(dir, full), null);
+  }
+  for (const [to, from] of media) await read(from, to.slice(1));
+}
+
+async function check(dir, { media, terms, secrets, t }) {
+  const hits = new Map();
+  const leaks = new Map();
+  const add = (map, key, name) => map.set(key, [...(map.get(key) ?? []), name]);
+  const keys = [...secrets].map(([name, v]) => [name, [v, encodeURIComponent(v), JSON.stringify(v).slice(1, -1)]]);
+  await eachFile(dir, media, (name, text) => {
+    for (const [key, forms] of keys) if (forms.some((f) => name.includes(f) || text?.includes(f))) add(leaks, key, name);
+    if (!terms?.length) return;
+    const haystack = [normalize(name)];
+    if (text !== null) {
       haystack.push(normalize(text));
-      if (/\.(html|svg|xml)$/i.test(e.name)) haystack.push(normalize(text.replace(/<[^>]*>/g, '')));
+      if (/\.(html|svg|xml|json)$/i.test(name)) haystack.push(normalize(text.replace(/<[^>]*>/g, '')));
     }
-    for (const term of terms) {
-      if (haystack.some((h) => h.includes(normalize(term)))) hits.set(term, [...(hits.get(term) ?? []), rel]);
-    }
-  }
-  if (hits.size) {
-    throw new ContentError([...hits].map(([term, files]) =>
-      t.blocked(term, files.slice(0, 4).join(', ') + (files.length > 4 ? ` (+${files.length - 4})` : ''))));
-  }
+    for (const term of terms) if (haystack.some((h) => h.includes(normalize(term)))) add(hits, term, name);
+  });
+  const short = (list) => list.slice(0, 4).join(', ') + (list.length > 4 ? ` (+${list.length - 4})` : '');
+  const problems = [
+    ...[...leaks].map(([name, list]) => t.secretLeak(name, short(list))),
+    ...[...hits].map(([term, list]) => t.blocked(term, short(list))),
+  ];
+  if (problems.length) throw new ContentError(problems);
 }
 
 /* ---------- Build ---------- */
 
-async function generate({ contentDir, shellDir }, out) {
-  const content = await loadContent(contentDir);
-  const { t, warnings, theme, posts, apps, media, terms, site } = content;
+// Writes everything except media files into "out" and checks the result.
+async function generate(cfg, out) {
+  const { contentDir, shellDir } = cfg;
+  const content = await loadContent(cfg);
+  const { t, warnings, theme, apps, media, files, terms, site } = content;
   await fs.cp(shellDir, out, { recursive: true });
   const shell = await fs.readFile(path.join(shellDir, 'index.html'), 'utf8');
 
@@ -74,20 +77,40 @@ async function generate({ contentDir, shellDir }, out) {
     await fs.copyFile(path.join(contentDir, own), path.join(out, own));
   } else await write(path.join(out, 'favicon.svg'), favicon(theme));
 
-  for (const a of apps) if (a.assetDir) await copyAssets(a.assetDir, path.join(out, a.id), path.dirname(a.source), content);
-  for (const p of posts) if (p.assetDir) await copyAssets(p.assetDir, path.join(out, 'blog', p.slug), path.dirname(p.label), content);
-  for (const [from, to] of media) {
-    await fs.mkdir(path.dirname(path.join(out, to)), { recursive: true });
-    await fs.copyFile(from, path.join(out, to));
-  }
+  for (const [to, text] of files) await write(path.join(out, to), text);
   const themeVersion = createHash('sha256').update(css).digest('hex').slice(0, 8);
   for (const [file, text] of renderSite({ shell, content, themeVersion, faviconPath })) await write(path.join(out, file), text);
 
-  if (terms) await checkBlocklist(out, terms, t);
+  await check(out, content);
   return {
-    t, warnings, base: site.base, windows: apps.filter((a) => a.kind !== 'link').length,
-    posts: posts.length, projects: site.projects.length, socials: site.socials.length, terms: terms && terms.length,
+    content,
+    result: {
+      t, warnings, base: site.base, connect: content.connect, refresh: content.refresh,
+      windows: apps.filter((a) => !a.url).length, pages: apps.reduce((n, a) => n + a.routes.length, 0),
+      media: media.size, terms: terms && terms.length,
+    },
   };
+}
+
+async function copyMedia({ media }, out) {
+  for (const [to, from] of media) {
+    await fs.mkdir(path.dirname(path.join(out, to)), { recursive: true });
+    await fs.copyFile(from, path.join(out, to));
+  }
+}
+
+// Every release links to the same copy, so that large files need their space only once.
+async function linkMedia({ media, cache }, out) {
+  for (const [to, from] of media) {
+    let source = from;
+    if (path.dirname(from) !== cache.dir) {
+      const { size, mtimeMs } = await fs.stat(from);
+      source = await cache.file(['media', from, size, mtimeMs], path.extname(from), (tmp) => fs.copyFile(from, tmp));
+    }
+    const target = path.join(out, to);
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.link(source, target).catch(() => fs.copyFile(source, target));
+  }
 }
 
 // One-time build into a plain folder, for static hosting.
@@ -98,10 +121,11 @@ export async function buildTo(cfg, outDir) {
   }
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'desktop-pink-'));
   try {
-    const result = await generate(cfg, tmp);
+    const { result, content } = await generate({ cacheDir: path.join(os.tmpdir(), `desktop-pink-cache-${process.getuid?.() ?? 0}`), ...cfg }, tmp);
     await fs.mkdir(outDir, { recursive: true });
     for (const name of present) await fs.rm(path.join(outDir, name), { recursive: true, force: true });
     await fs.cp(tmp, outDir, { recursive: true });
+    await copyMedia(content, outDir);
     await fs.writeFile(path.join(outDir, MARKER), '');
     return result;
   } finally {
@@ -123,9 +147,10 @@ export async function publish(cfg, outDir) {
   await fs.mkdir(releases, { recursive: true });
   const id = new Date().toISOString().replace(/[:.]/g, '-');
   const out = path.join(releases, id);
-  let result;
+  let result, content;
   try {
-    result = await generate(cfg, out);
+    ({ result, content } = await generate({ cacheDir: path.join(outDir, 'cache'), ...cfg }, out));
+    await linkMedia(content, out);
     await activate(outDir, id);
   } catch (e) {
     await fs.rm(out, { recursive: true, force: true });
@@ -133,6 +158,7 @@ export async function publish(cfg, outDir) {
   }
   const old = (await fs.readdir(releases)).sort().slice(0, -KEEP_RELEASES);
   await Promise.all(old.map((r) => fs.rm(path.join(releases, r), { recursive: true, force: true })));
+  await content.cache.prune();
   return result;
 }
 
