@@ -35,7 +35,7 @@ const REQUIRED = Object.keys(PRESETS.pink);
 const DERIVED = { titlebar_1: 'accent', titlebar_2: 'accent_dark', star_1: 'soft', star_2: 'accent', star_3: 'accent_dark' };
 export const TOKENS = [...REQUIRED, ...Object.keys(DERIVED)];
 
-const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+export const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 const rgb = (hex) => {
   const h = hex.length === 4 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
