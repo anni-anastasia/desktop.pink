@@ -3,16 +3,16 @@
 # desktop.pink
 
 **Your personal website as a retro desktop.**
-Draggable windows, a start menu and an animated pixel night sky.
+Draggable windows, a start menu, a music player, a picture gallery, an e-book reader and an animated pixel night sky.
 You write YAML and Markdown, the rest happens by itself.
 
 [![Test](https://github.com/anni-anastasia/desktop.pink/actions/workflows/test.yml/badge.svg)](https://github.com/anni-anastasia/desktop.pink/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ff00e1)](LICENSE)
 ![No tracking](https://img.shields.io/badge/tracking-none-9700e8)
 
-![Moving a window, opening the start menu and reading a blog post](docs/demo.gif)
+![Moving a window, opening the start menu, reading a blog post and playing Snake](docs/demo.gif)
 
-[Quick start](#quick-start) · [Your content](#your-content) · [Settings](#settings) · [Themes](#themes) · [Going online](#going-online) · [Troubleshooting](#troubleshooting)
+[Quick start](#quick-start) · [Your content](#your-content) · [Your own modules](#your-own-modules) · [Settings](#settings) · [Themes](#themes) · [Going online](#going-online) · [Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -21,7 +21,7 @@ You write YAML and Markdown, the rest happens by itself.
 ## Contents
 
 - [What you get](#what-you-get)
-- [Gallery](#gallery)
+- [Screenshots](#screenshots)
 - [Quick start](#quick-start)
 - [How it works](#how-it-works)
 - [Your content](#your-content)
@@ -32,7 +32,7 @@ You write YAML and Markdown, the rest happens by itself.
   - [Projects](#projects)
   - [Blog](#blog)
   - [Music](#music)
-  - [Gallery](#gallery-1)
+  - [Gallery](#gallery)
   - [Books](#books)
   - [Snake and GitHub](#snake-and-github)
   - [Icons](#icons)
@@ -46,6 +46,7 @@ You write YAML and Markdown, the rest happens by itself.
 - [Going online](#going-online)
 - [Static hosting](#static-hosting)
 - [Update and backup](#update-and-backup)
+  - [From version 0.1](#from-version-01)
 - [Troubleshooting](#troubleshooting)
 - [Privacy and security](#privacy-and-security)
 - [Questions](#questions)
@@ -69,7 +70,15 @@ You write YAML and Markdown, the rest happens by itself.
 | 🔒 **Private** | No tracking, no cookies, no fonts or scripts from other servers |
 | 🌍 **Languages** | English and German included, all texts can be replaced |
 
-## Gallery
+## Screenshots
+
+| Music | Gallery |
+|---|---|
+| ![Music player with folders and a playing track](docs/music.png) | ![Picture in the gallery](docs/gallery.png) |
+| **Books** | **Snake** |
+| ![Page of a book in the reader](docs/books.png) | ![Snake game](docs/snake.png) |
+
+The four themes:
 
 | `pink` | `classic` |
 |---|---|
@@ -117,7 +126,9 @@ port permanently, write `PORT=9000` into a file named `.env` next to `docker-com
 2. `configs/about/content.md`: introduce yourself
 3. `configs/socials/config.yaml` and `configs/projects/config.yaml`: replace the examples
 4. Delete `configs/blog/posts/hello-world` or write your own post
-5. Remove icons you do not need from the list `desktop` in `configs/site.yaml`
+5. `configs/github/config.yaml`: write your GitHub name after `user`
+6. Put your own files into the `files/` folders of `music`, `gallery` and `books`
+7. Remove icons you do not need from the list `desktop` in `configs/site.yaml`
 
 ## How it works
 
@@ -184,6 +195,18 @@ strings: {}              # replaces texts of the module
 
 `use` lets you have several icons of the same kind: `about` and `now` are both `use: text`. Without it, the
 module with the name of the folder is used. Add the folder to `desktop` in `site.yaml`, and the icon appears.
+
+These modules are included:
+
+| Module | Shows |
+|---|---|
+| `text` | a window with Markdown text |
+| `link` | an icon that opens another website |
+| `socials`, `projects` | lists of your profiles and projects |
+| `blog` | posts with an RSS feed |
+| `music`, `gallery`, `books` | your files in folders, with player, picture viewer and reader |
+| `snake` | a game |
+| `github` | a GitHub profile, loaded from an API |
 
 ### Windows with text
 
@@ -308,10 +331,6 @@ download the unchanged files, **including this data**. The other settings are ex
 
 Put `.epub` files into `configs/books/files/`. Visitors read them in the window, with contents, text size and
 remembered position. Books with copy protection (DRM) are skipped.
-
-> [!IMPORTANT]
-> Everything in the `files/` folders is public. Only add music, pictures and books that you are allowed to share.
-> A name with `_` at the start keeps a file or folder private.
 
 ### Snake and GitHub
 
@@ -598,6 +617,33 @@ docker compose up -d --build
 **Backup:** `configs/`, `.env` and your own folders in `modules/`. Git ignores the `files/` folders with your
 music, pictures and books as well as `.env` and `_private/`, so they need a backup of their own.
 
+### From version 0.1
+
+Your content was in `my-desktop/content/` before. Now it is in `configs/`, with one folder for each icon. Your old
+folder is not changed or read any more, so copy your content after `git pull`:
+
+| Before, in `my-desktop/` | Now |
+|---|---|
+| `content/site.yaml` | `configs/site.yaml`, with the same settings |
+| `content/socials.yaml` | `configs/socials/config.yaml`, the list belongs under `settings:` → `items:` |
+| `content/projects.yaml` | `configs/projects/config.yaml`, also under `settings:` → `items:` |
+| `content/pages/about.md` | `configs/about/content.md`, only the text without the header |
+| `content/blog/` | `configs/blog/posts/` |
+| `content/icons/`, `content/_private/`, favicon | the same names in `configs/` |
+| `.env`, changes in `docker-compose.yml` | the main folder |
+
+The header fields of a page are now in the `config.yaml` of its folder, together with `use: text`:
+
+| Before | Now |
+|---|---|
+| `title` | `label` |
+| `icon`, `description` | the same names |
+| `window_title`, `width`, `height` | `title`, `width` and `height` under `window:` |
+| `draft: true` | `enabled: false` |
+
+Then run `docker compose up -d --build` in the main folder instead of `my-desktop`. The addresses of your windows
+and posts stay the same.
+
 ## Troubleshooting
 
 First look at the log: `docker compose logs --tail 20`. A mistake looks like this:
@@ -625,6 +671,9 @@ The most common mistake is one space too many or too few:
 | `is not a color` | Colors need quotes: `"#ff00e1"`. Without them, YAML treats `#` as a comment |
 | `docker ps` shows `unhealthy` | The last change contains a mistake, see the log. The website keeps running |
 | "This website has not been published yet" | There has not been a version without mistakes so far, see the log |
+| RSS links or link previews lead to `example.org` | Set `url` in `configs/site.yaml` to your own address |
+| Music does not start by itself | Browsers allow sound only after the first click or key press |
+| A picture or book is missing | Its name must not start with `_` or `.`. The log names files that cannot be used, for example HEIC pictures or books with DRM |
 | A post is missing | Is `draft` set to `false`? Does the folder contain `index.md`? Is `blog` listed under `desktop`? |
 | An icon is missing | Is its folder listed under `desktop` in `site.yaml`? The log mentions folders that are not |
 | A new module shows "could not be loaded" | Build the image again: `docker compose up -d --build` |
@@ -692,6 +741,7 @@ generator/          configs -> website
 ├── markdown.mjs    Markdown -> safe HTML
 ├── messages.mjs    all texts in English and German
 └── build.mjs       publishing, blocklist, check for keys
+scripts/            "npm run new-module" with its templates, live preview
 src/                the desktop (React, TypeScript)
 ├── App.tsx         icons, start menu, taskbar, addresses
 ├── modules.tsx     loads the windows of the modules
