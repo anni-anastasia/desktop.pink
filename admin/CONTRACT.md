@@ -110,14 +110,18 @@ this option on from a request.
 | `list(rel)` | `[{ name, path, dir, size, mtime }]`, visible files of one folder, folders first. Missing folder: `[]` |
 | `openRead(rel)` | `{ size, mtime, stream(start, end) }`, 404 `not_found` |
 | `upload(rel, stream, { overwrite, limit })` | writes to `.upload-<random>` in the same folder and renames. 409 `exists`, 413 `too_large`. Creates folders. Returns `{ path, size, change }` |
-| `mkdir(rel)`, `move(from, to)`, `remove(rel)` | return `{ change }`. `move` never overwrites, `remove` moves to the trash. Files may be on another file system than `dataDir` |
+| `mkdir(rel)`, `move(from, to, { top })`, `remove(rel, { top, internal })` | return `{ change }`. The folder of an icon only with `top: true`, otherwise 403 `protected`; `site.yaml` never. `move` never overwrites, `remove` moves to the trash. Files may be on another file system than `dataDir` |
 | `history({ path? })` | `[{ id, path, time, kind: 'text' \| 'deleted', size, dir }]`, newest first |
 | `readVersion(id)`, `restore(id)` | text of a version or `null`; `restore` keeps the current state as a version first, returns `{ path, change }` |
-| `transaction(fn)` | runs several changes one after the other as one, with a single change id |
+| `transaction(fn)` | runs several changes one after the other as one, with a single change id. No rollback: check everything first |
 
 Every change writes a new random id to `configs/.changed` **after** the files, and returns it as `change`. All changes run
 one after the other. New files have mode 0644 and folders 0755, because the public container reads them as another user.
-Old versions: the last 30 of each text. Trash: 30 days.
+Old versions: the last 30 of each text. Trash: 30 days. A file that an upload replaces goes to the trash too.
+If nothing really changes, nothing is written and `change` is the last id (or `null`). A missing `version` is 400. Names that differ
+only in case or Unicode form count as the same. `mtime` is in milliseconds. `contentDir` and `dataDir` must not contain each other.
+Further codes: 400 `aborted`, 403 `protected`, `not_allowed`, 422 `encoding`, 500 `not_writable`, 507 `no_space`.
+`readMarkdown(text)` of `yaml-edit.mjs` splits a Markdown file into `{ header, body }`.
 
 ### Files (`routes/files.mjs`)
 
@@ -130,7 +134,7 @@ Which paths are allowed is decided by `policy.mjs`: `await policy({ config, stor
 | `GET /api/file?path=` | the file, with ranges. Always with `Content-Security-Policy: sandbox; default-src 'none'`, a type from a fixed list, everything else as download |
 | `PUT /api/file?path=&overwrite=1` | raw upload → `{ path, size, change }`. 415 `file_type` |
 | `POST /api/files/mkdir` `{ path }`, `/api/files/move` `{ from, to }`, `/api/files/delete` `{ path }` | `{ change }` |
-| `GET /api/history?path=`, `GET /api/history/:id`, `POST /api/history/:id/restore` | `{ entries }`, `{ text }`, `{ path, change }` |
+| `GET /api/history?path=`, `GET /api/history/:id`, `POST /api/history/:id/restore` | `{ entries }`, `{ text }` (`null` if it is no text), `{ path, change }` |
 
 ### Status (`routes/status.mjs`)
 
