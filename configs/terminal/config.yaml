@@ -1,0 +1,14 @@
+# The folder filesystem/ is "/" in the terminal. Visitors can look around, but they cannot change anything.
+#
+# - Hidden files: dot_secret becomes .secret, and only "ls -a" shows it. Names that start with "_" or "."
+#   are never published, like everywhere in configs/.
+# - filesystem/etc/motd is the greeting.
+# - Texts can be read with "cat", pictures and PDFs are shown with "open".
+#
+# Hidden is not safe: all files are public, and with some technical knowledge they are easy to find without
+# the terminal. Good for riddles, wrong for passwords.
+label: Terminal
+
+settings:
+  user: guest       # visitors start in filesystem/home/<user>, rename the folder too
+  host: desktop     # name of the computer in the prompt

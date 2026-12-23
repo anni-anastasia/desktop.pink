@@ -34,6 +34,7 @@ You write YAML and Markdown, the rest happens by itself.
   - [Music](#music)
   - [Gallery](#gallery)
   - [Books](#books)
+  - [Terminal](#terminal)
   - [Snake and GitHub](#snake-and-github)
   - [Icons](#icons)
   - [What Markdown can do](#what-markdown-can-do)
@@ -115,7 +116,7 @@ docker compose logs --tail 20
 ```
 
 ```
-ONLINE    10 windows, 1 sub-pages, 0 files, blocklist: off
+ONLINE    11 windows, 1 sub-pages, 0 files, blocklist: off
 ```
 
 Is port 8080 already in use? Start it with another one: `PORT=9000 docker compose up -d`. To keep the
@@ -206,6 +207,7 @@ These modules are included:
 | `socials`, `projects` | lists of your profiles and projects |
 | `blog` | posts with an RSS feed |
 | `music`, `gallery`, `books` | your files in folders, with player, picture viewer and reader |
+| `terminal` | a pretend Linux terminal with your own files, also hidden ones |
 | `snake` | a game |
 | `github` | a GitHub profile, loaded from an API |
 
@@ -332,6 +334,31 @@ download the unchanged files, **including this data**. The other settings are ex
 
 Put `.epub` files into `configs/books/files/`. Visitors read them in the window, with contents, text size and
 remembered position. Books with copy protection (DRM) are skipped.
+
+### Terminal
+
+A pretend Linux shell for curious visitors. `configs/terminal/filesystem/` is its `/`, and everything you put there
+can be found with `ls`, `cd`, `cat`, `grep`, `find` and other commands, including pipes, wildcards and the Tab key. Visitors
+can only read: there is no real shell, and nothing they type leaves their browser.
+
+```
+configs/terminal/filesystem/
+├── etc/motd                     greeting when the window opens
+└── home/guest/                  visitors start here
+    ├── readme.txt
+    └── dot_secret/              becomes .secret, only "ls -a" shows it
+        └── treasure.txt
+```
+
+- **Hidden files:** write `dot_` instead of the dot at the start of a name. Real names with `.` or `_` at the start
+  are never published, so a forgotten `.env` stays private
+- **Texts** can have up to 256 KB. Pictures, PDFs, music, videos and zip files are opened in a new tab with `open`
+- **Dates:** `ls -l` shows when you last changed a file
+- **Name in the prompt:** `user` and `host` in `configs/terminal/config.yaml`. The start folder is `home/<user>`
+
+> [!WARNING]
+> Hidden is not secret here either: all files are public, and they can be downloaded without the terminal. Use it
+> for riddles and surprises, never for passwords or private data.
 
 ### Snake and GitHub
 

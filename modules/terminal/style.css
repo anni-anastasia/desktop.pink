@@ -1,0 +1,18 @@
+.terminal{display:flex;flex-direction:column;gap:10px;height:100%;min-height:0}
+.terminal-screen{flex:1;min-height:0;overflow:auto;cursor:text}
+.terminal-text{white-space:pre-wrap;min-height:1.55em}
+.terminal-prompt{color:var(--accent-light)}
+.terminal-error{color:var(--soft)}
+.terminal-line{display:flex;flex-wrap:wrap;gap:0 1ch}
+.terminal-line input{
+  flex:1;min-width:14ch;padding:0;
+  font:inherit;color:inherit;caret-color:var(--accent);
+  background:none;border:0;border-radius:0;outline:none;
+}
+/* Keys that are missing on the keyboard of a phone */
+.terminal-keys{display:none}
+@media (pointer:coarse){
+  .terminal-keys{display:flex;gap:6px}
+  .terminal-keys .btn{flex:1}
+  .terminal-line input{font-size:16px} /* iOS zooms in on smaller texts */
+}
