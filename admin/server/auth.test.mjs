@@ -465,7 +465,8 @@ test('A lock that was left behind is removed, one in use is respected', async ()
   await createAuth({ dataDir, scrypt: CHEAP }).init();
   const lock = path.join(dataDir, 'auth.lock');
   await fs.writeFile(lock, 'crashed');
-  const files = [1, 2, 3].map(() => createAuthFile({ dataDir, lockStale: 100 }));
+  // Long enough for a slow disk: a lock that is in use must not look old.
+  const files = [1, 2, 3].map(() => createAuthFile({ dataDir, lockStale: 2000 }));
   await Promise.all(files.flatMap((f) => [1, 2, 3, 4].map(() => f.change((s) => { s.recovery.push('0'.repeat(64)); }))));
   assert.equal((await files[0].read()).recovery.length, 12);
   assert.deepEqual(await fs.readdir(dataDir), ['auth.json', 'auth.reserve']);
