@@ -45,8 +45,8 @@ for (const [kind, ...args] of [['simple'], ['api', '--api'], ['game', '--game']]
     const { root, run, read, build } = await setup();
     const r = run('my-thing', ...args);
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual((await fs.readdir(path.join(root, 'modules/my-thing'))).sort(), ['module.mjs', 'style.css', 'view.tsx']);
-    for (const f of ['modules/my-thing/module.mjs', 'modules/my-thing/view.tsx', 'modules/my-thing/style.css', 'configs/my-thing/config.yaml']) {
+    assert.deepEqual((await fs.readdir(path.join(root, 'modules/my-thing'))).sort(), ['admin.mjs', 'module.mjs', 'style.css', 'view.tsx']);
+    for (const f of ['modules/my-thing/module.mjs', 'modules/my-thing/admin.mjs', 'modules/my-thing/view.tsx', 'modules/my-thing/style.css', 'configs/my-thing/config.yaml']) {
       assert.doesNotMatch(await read(f), /__[A-Z]+__/);
     }
     const { warnings, connect } = await build();

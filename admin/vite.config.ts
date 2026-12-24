@@ -16,7 +16,7 @@ export default defineConfig(({ command }) => ({
   server: {
     port: 5174,
     fs: { allow: [file('..')], deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/_private/**', '**/admin-data/**'] },
-    // The server compares Origin and Host, so the host must stay.
-    ...(target ? { proxy: { '/api': { target, changeOrigin: false } } } : {}),
+    // The server compares Origin and Host, so the host must stay. Not '/api', that would also catch the file api.ts.
+    ...(target ? { proxy: { '^/api/': { target, changeOrigin: false } } } : {}),
   },
 }));
