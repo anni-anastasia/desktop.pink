@@ -130,11 +130,12 @@ Which paths are allowed is decided by `policy.mjs`: `await policy({ config, stor
 
 | Route | |
 |---|---|
-| `GET /api/files?path=` | `{ entries }` |
+| `GET /api/files?path=` | `{ entries, upload: { accept, limit } \| null }`, `upload`: what can be added to this folder |
+| `GET /api/thumb?path=` | small WebP version of a photo, everything else like `/api/file` |
 | `GET /api/file?path=` | the file, with ranges. Always with `Content-Security-Policy: sandbox; default-src 'none'`, a type from a fixed list, everything else as download |
 | `PUT /api/file?path=&overwrite=1` | raw upload → `{ path, size, change }`. 415 `file_type` |
 | `POST /api/files/mkdir` `{ path }`, `/api/files/move` `{ from, to }`, `/api/files/delete` `{ path }` | `{ change }` |
-| `GET /api/history?path=`, `GET /api/history/:id`, `POST /api/history/:id/restore` | `{ entries }`, `{ text }` (`null` if it is no text), `{ path, change }` |
+| `GET /api/history?path=`, `GET /api/history/:id`, `POST /api/history/:id/restore` | `{ entries }`, `{ text, current }` (`null` if it is no text; `current`: the text at this place now), `{ path, change }` |
 
 ### Status (`routes/status.mjs`)
 
@@ -183,11 +184,11 @@ Paths in `changes` and `problems` start at the top of the file: `['settings', 'i
 | Route | |
 |---|---|
 | `POST /api/preview` | `{ id, folder, text }` → `{ html }`, made with `renderMarkdown`. Addresses of images point to `/api/file` |
-| `GET /api/documents?id=&folder=` | `{ documents: [{ slug, path, header, folder: boolean }] }`, drafts too |
-| `GET /api/document?path=` | `{ header, body, version }`; texts without a header: `header: null` |
-| `PUT /api/document` | `{ path, changes, body, version }` → `{ version, change }` |
+| `GET /api/documents?id=&folder=` | `{ documents: [{ slug, path, header, folder: boolean, problem? }] }`, drafts too, `problem` if the header cannot be read |
+| `GET /api/document?path=` | `{ header, body, version, values: { header, body } }`; texts without a header: `header: null` |
+| `PUT /api/document` | `{ path, changes, body, version }` → `{ version, change, values }`. With `?path=` in the address, `changes` are those of `useDraft`: `['header', …]` and `['body']` |
 | `POST /api/documents` | `{ id, folder, slug, header }` → `{ path, change }`, always as `slug/index.md` |
-| `POST /api/documents/rename`, `/delete` | `{ path, slug }`, `{ path }` → `{ change }` |
+| `POST /api/documents/rename`, `/delete` | `{ path, slug, folder? }` → `{ path, change }` (`folder: true` turns `slug.md` into `slug/index.md`), `{ path }` → `{ change }` |
 
 ## 2. How a module describes its settings
 
@@ -256,7 +257,7 @@ page is shown with a notice. Import only from `@admin`, `react` and the own fold
   An answer with `change` starts watching `/api/status` until this change is online or has failed, and shows the result
 - **`SchemaForm`**: `{ sections, values, onChange(values), errors, fileRoot }`. It never drops values it does not know. `changesBetween(before, after)` makes the list for `PUT`
 - Saving is always a button (also Ctrl/Cmd+S), never automatic. Leaving with unsaved changes asks first. After 409 the user
-  chooses between loading the new version and overwriting
+  chooses between loading the new version and overwriting. With several `SaveBar` on a page, the shortcut saves the part with the focus
 - Style: retro look of the website with the colors of the preset `pink`. Class names start with the area (`form-`, `files-`, …).
   Works at 360 px width, by keyboard and by touch (44 px). No inline scripts, no `<style>` without the nonce from
   `<meta name="csp-nonce">`, no `data:` addresses
