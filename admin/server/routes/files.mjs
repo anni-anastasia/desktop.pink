@@ -13,6 +13,11 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.log': 'text/plain; charset=utf-8',
 };
 
+const PROTECTED = { 'Content-Security-Policy': "sandbox; default-src 'none'", 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' };
+const RASTER = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'];
+const MAX_RASTER = 60 * 1024 * 1024;
+const MAX_THUMBS = 500;
+
 export function disposition(kind, name) {
   const ascii = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w .()-]/g, '_');
   const encoded = encodeURIComponent(name.toWellFormed()).replace(/['()*!]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
@@ -32,6 +37,8 @@ export function parseRange(header, size) {
 
 export default (deps) => {
   const { store, config } = deps;
+  const thumbs = new Map(); // the newest ones, by path and version of the file
+  let making = Promise.resolve();
   const notAllowed = () => new ApiError(403, 'not_allowed', 'This path cannot be used here');
 
   async function allowed(rel, { write = false } = {}) {
@@ -69,9 +76,7 @@ export default (deps) => {
     const headers = {
       'Content-Type': type ?? 'application/octet-stream',
       'Content-Disposition': disposition(type ? 'inline' : 'attachment', rel.split('/').at(-1)),
-      'Content-Security-Policy': "sandbox; default-src 'none'",
-      'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'no-store',
+      ...PROTECTED,
       'Accept-Ranges': 'bytes',
       ETag: tag,
     };
@@ -87,6 +92,31 @@ export default (deps) => {
     // Players close the connection all the time, that is no error.
     else await pipeline(file.stream(start, end), res).catch(() => res.destroy());
     return res;
+  }
+
+  // Small versions of photos, so that a folder of them does not have to be loaded completely.
+  // Everything that cannot be made smaller comes as it is, SVG too: it must never be drawn on the server.
+  async function thumb(ctx) {
+    const rel = ctx.query.get('path') ?? '';
+    checkPath(rel);
+    await allowed(rel);
+    const file = await store.openRead(rel);
+    if (!RASTER.includes(extension(rel)) || file.size < 50_000 || file.size > MAX_RASTER) return download(ctx);
+    const key = `${file.size} ${file.mtime} ${rel}`;
+    if (!thumbs.has(key)) {
+      // One after the other, large photos need a lot of memory.
+      const made = making.then(async () => {
+        const { default: sharp } = await import('sharp');
+        return sharp(Buffer.concat(await file.stream().toArray())).rotate().resize(320, 320, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
+      }).catch(() => null);
+      making = made;
+      thumbs.set(key, made);
+      if (thumbs.size > MAX_THUMBS) thumbs.delete(thumbs.keys().next().value);
+    }
+    const image = await thumbs.get(key);
+    if (!image) return download(ctx);
+    ctx.res.writeHead(200, { ...PROTECTED, 'Content-Type': 'image/webp', 'Content-Length': image.length }).end(ctx.req.method === 'HEAD' ? undefined : image);
+    return ctx.res;
   }
 
   async function upload({ req, query }) {
@@ -119,10 +149,17 @@ export default (deps) => {
         await allowed(rel);
         const entries = await store.list(rel);
         const rules = await Promise.all(entries.map((e) => policy(deps, e.path)));
-        return { entries: entries.filter((_, i) => rules[i]) };
+        // What may be added to this folder, so that nobody uploads something large in vain.
+        const rule = await policy(deps, rel ? `${rel}/x.png` : 'x.png');
+        const limit = Math.min(rule?.limit ?? Infinity, config.maxUpload ?? Infinity);
+        return {
+          entries: entries.filter((_, i) => rules[i]),
+          upload: rule?.write ? { accept: rule.accept, limit: Number.isFinite(limit) ? limit : null } : null,
+        };
       },
     },
     { method: 'GET', path: '/api/file', handler: download },
+    { method: 'GET', path: '/api/thumb', handler: thumb },
     { method: 'PUT', path: '/api/file', raw: true, handler: upload },
     {
       method: 'POST',
@@ -179,7 +216,20 @@ export default (deps) => {
         return { entries: (await store.history(rel ? { path: rel } : {})).filter((e) => historyPolicy(e.path)) };
       },
     },
-    { method: 'GET', path: '/api/history/:id', handler: async ({ params }) => ({ text: await store.readVersion((await version(params.id)).id) }) },
+    {
+      method: 'GET',
+      path: '/api/history/:id',
+      async handler({ params }) {
+        const entry = await version(params.id);
+        const text = await store.readVersion(entry.id);
+        // To compare. null if there is no text at this place any more.
+        const now = text === null ? null : await store.readText(entry.path).catch((e) => {
+          if (e instanceof ApiError) return null;
+          throw e;
+        });
+        return { text, current: now?.text ?? null };
+      },
+    },
     { method: 'POST', path: '/api/history/:id/restore', handler: async ({ params }) => store.restore((await version(params.id)).id) },
   ];
 };
