@@ -167,9 +167,9 @@ with `fs.watchFile` every second, because events do not always arrive with Docke
 
 | Route | |
 |---|---|
-| `GET /api/icons/:id` | `{ id, use, version, values, page }`, `values` is config.yaml as written |
+| `GET /api/icons/:id` | `{ id, use, version, values, page, frame, label, icon, problems }`, `values` is config.yaml as written, `frame: { main, more }` the sections for everything outside of `settings` (paths from the top of the file), `problems` what is wrong in the saved file |
 | `POST /api/icons/:id/page` | `{ values }` → `{ page }` for values that are not saved yet |
-| `PUT /api/icons/:id` | `{ changes, version }` → `{ version, values, page, change }`. 422 `invalid` like above |
+| `PUT /api/icons/:id` | `{ changes, version }` → the same as `GET` with `change`. 422 `invalid` like above, only for problems that this change causes |
 
 Paths in `changes` and `problems` start at the top of the file: `['settings', 'intro']`. The paths of fields in `page` start below
 `settings` (`problemsBelow` converts them). Values of the widget `image` are relative to the folder of the icon, those of `file` to
