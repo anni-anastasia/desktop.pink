@@ -2,7 +2,7 @@
 // is running, so nothing is kept in memory and a lock file makes sure that changes happen one after the other.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { ApiError } from './errors.mjs';
 
 // Space that is given back when the disk is full, so that the owner can still log in.
@@ -85,6 +85,7 @@ export function createAuthFile({ dataDir, lockStale = 10_000, open = fs.open }) 
     const token = randomBytes(16).toString('hex');
     let seen = null;
     let since = 0;
+    let blocked = false;
     for (;;) {
       try {
         const handle = await open(lock, 'wx', 0o600);
@@ -105,20 +106,44 @@ export function createAuthFile({ dataDir, lockStale = 10_000, open = fs.open }) 
       if (other !== seen) {
         seen = other;
         since = performance.now();
-      } else if (performance.now() - since > lockStale) await breakLock(seen);
+        blocked = false;
+      } else if (performance.now() - since > lockStale) {
+        blocked = !await breakLock(seen, blocked);
+        since = performance.now();
+      }
       await sleep(20);
     }
   }
 
-  async function breakLock(seen) {
+  // Only one process may remove a certain old lock. Otherwise a slow one could move the new lock of a faster one.
+  // Returns false if somebody else is doing it. "force": they had enough time, so they crashed.
+  async function breakLock(seen, force) {
+    const claim = `${lock}.${createHash('sha256').update(seen).digest('hex').slice(0, 12)}.tmp`;
+    if (force) await fs.rm(claim, { force: true });
+    try {
+      await (await open(claim, 'wx', 0o600)).close();
+    } catch (e) {
+      if (e.code === 'EEXIST') return false;
+      throw Object.assign(new Error(`Cannot write to ${dataDir}: ${e.code}`), { code: e.code });
+    }
+    try {
+      // It may be a new lock by now.
+      if (await holder() === seen) await removeLock(seen);
+    } finally {
+      await fs.rm(claim, { force: true });
+    }
+    return true;
+  }
+
+  async function removeLock(seen) {
     const aside = `${lock}.${randomBytes(6).toString('hex')}.tmp`;
     try {
       await fs.rename(lock, aside);
     } catch (e) {
-      if (e.code === 'ENOENT') return; // somebody was faster
+      if (e.code === 'ENOENT') return; // its owner was only slow
       throw new Error(`Cannot remove ${lock}: ${e.code}`);
     }
-    // Somebody else replaced the old lock in the meantime: give the new one back.
+    // The owner was only slow, and somebody else has a new lock: give it back.
     if (await fs.readFile(aside, 'utf8') !== seen) await fs.link(aside, lock).catch(() => {});
     await fs.rm(aside, { force: true });
   }
