@@ -17,16 +17,16 @@ export const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : er
 export const isAborted = (e: unknown) => e instanceof ApiError && e.code === 'aborted';
 
 const listeners = new Set<(change: string) => void>();
-/** Called for every answer with "change": the files are written, the website is built next. */
+/** Called for every answer with "change" to a writing request (/api/status has one too): the files are written, the website is built next. */
 export const onChange = (l: (change: string) => void) => { listeners.add(l); };
 
-function read<T>(status: number, text: string): T {
+function read<T>(method: string, status: number, text: string): T {
   let body: any;
   try { body = text ? JSON.parse(text) : undefined; } catch { /* not from the panel, for example from a proxy */ }
   if (status < 200 || status > 299) {
     throw new ApiError(status, body?.error?.code ?? `http_${status}`, body?.error?.message ?? `HTTP ${status}`, body?.error?.details);
   }
-  if (typeof body?.change === 'string') for (const l of listeners) l(body.change);
+  if (method !== 'GET' && typeof body?.change === 'string') for (const l of listeners) l(body.change);
   return body as T;
 }
 
@@ -60,7 +60,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   } catch (e) {
     throw new ApiError(0, 'network', String(e));
   }
-  return read<T>(answer.status, text);
+  return read<T>(method, answer.status, text);
 }
 
 type UploadOptions = Parameters<Api['upload']>[2];
@@ -73,7 +73,7 @@ const send = <T,>(url: string, file: Blob, { onProgress, signal }: NonNullable<U
   xhr.setRequestHeader('X-Lang', getLang());
   xhr.setRequestHeader('Content-Type', 'application/octet-stream');
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.total ? e.loaded / e.total : 1); };
-  xhr.onload = () => { try { resolve(read<T>(xhr.status, xhr.responseText)); } catch (e) { reject(e); } };
+  xhr.onload = () => { try { resolve(read<T>('PUT', xhr.status, xhr.responseText)); } catch (e) { reject(e); } };
   xhr.onerror = () => reject(new ApiError(0, 'network', 'No answer'));
   xhr.onabort = aborted;
   xhr.onloadend = () => signal?.removeEventListener('abort', abort);
