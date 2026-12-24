@@ -4,7 +4,7 @@
 
 **Your personal website as a retro desktop.**
 Draggable windows, a start menu, a music player, a picture gallery, an e-book reader and an animated pixel night sky.
-You write YAML and Markdown, the rest happens by itself.
+You fill it in your browser or with YAML and Markdown files, the rest happens by itself.
 
 [![Test](https://github.com/anni-anastasia/desktop.pink/actions/workflows/test.yml/badge.svg)](https://github.com/anni-anastasia/desktop.pink/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ff00e1)](LICENSE)
@@ -12,7 +12,7 @@ You write YAML and Markdown, the rest happens by itself.
 
 ![Moving a window, opening the start menu, reading a blog post and playing Snake](docs/demo.gif)
 
-[Quick start](#quick-start) · [Your content](#your-content) · [Your own modules](#your-own-modules) · [Settings](#settings) · [Themes](#themes) · [Going online](#going-online) · [Troubleshooting](#troubleshooting)
+[Quick start](#quick-start) · [Admin panel](#admin-panel) · [Your content](#your-content) · [Your own modules](#your-own-modules) · [Settings](#settings) · [Themes](#themes) · [Going online](#going-online) · [Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -24,6 +24,10 @@ You write YAML and Markdown, the rest happens by itself.
 - [Screenshots](#screenshots)
 - [Quick start](#quick-start)
 - [How it works](#how-it-works)
+- [Admin panel](#admin-panel)
+  - [Password and second factor](#password-and-second-factor)
+  - [Open it from the internet](#open-it-from-the-internet)
+  - [Options of the panel](#options-of-the-panel)
 - [Your content](#your-content)
   - [Every icon is a folder](#every-icon-is-a-folder)
   - [Windows with text](#windows-with-text)
@@ -48,6 +52,7 @@ You write YAML and Markdown, the rest happens by itself.
 - [Going online](#going-online)
 - [Static hosting](#static-hosting)
 - [Update and backup](#update-and-backup)
+  - [Upgrade to the admin panel](#upgrade-to-the-admin-panel)
   - [From version 0.1](#from-version-01)
 - [Troubleshooting](#troubleshooting)
 - [Privacy and security](#privacy-and-security)
@@ -59,6 +64,7 @@ You write YAML and Markdown, the rest happens by itself.
 
 | | |
 |---|---|
+| 🎛️ **Admin panel** | Settings, posts, music and pictures in the browser, as a separate website with its own password |
 | 📝 **No programming** | Links, projects, windows and posts are plain text files |
 | ⚡ **Live** | Save a file, and the website is updated a moment later |
 | 🛟 **Hard to break** | After a mistake the last working version stays online, and the log names file and line |
@@ -106,13 +112,23 @@ docker compose up -d --build
 
 Open **http://localhost:8080**. That is your desktop.
 
-Now change something: open `configs/site.yaml`, replace `theme: pink` with `theme: classic`, save the
-file and reload the page.
+The [admin panel](#admin-panel) is at **http://localhost:8081**. Its first password is in the log:
+
+```bash
+docker compose logs admin
+```
+
+> [!IMPORTANT]
+> On Linux, run `id -u` and `id -g` first. If they do not both show `1000`, write your numbers into a file named
+> `.env` next to `docker-compose.yml`, for example `ADMIN_USER=1001:1001`. Otherwise the panel cannot save.
+
+Now change something: choose the theme `classic` on the page "Website" and save. Or do the same without the panel: open
+`configs/site.yaml`, replace `theme: pink` with `theme: classic` and save the file. Then reload your desktop.
 
 **Did it work?** The log tells you:
 
 ```bash
-docker compose logs --tail 20
+docker compose logs desktop --tail 20
 ```
 
 ```
@@ -120,9 +136,10 @@ ONLINE    11 windows, 1 sub-pages, 0 files, blocklist: off
 ```
 
 Is port 8080 already in use? Start it with another one: `PORT=9000 docker compose up -d`. To keep the
-port permanently, write `PORT=9000` into a file named `.env` next to `docker-compose.yml`.
+port permanently, write `PORT=9000` into a file named `.env` next to `docker-compose.yml`. `ADMIN_PORT` does the same for
+the admin panel.
 
-**Your first steps**
+**Your first steps**, in the panel or in the files:
 
 1. `configs/site.yaml`: set `title`, `url` and `description`
 2. `configs/about/content.md`: introduce yourself
@@ -146,12 +163,68 @@ flowchart LR
 ```
 
 The result is a static website: there is no database, no login and nothing that runs code for visitors.
-Generator and web server share one container.
+Generator and web server share one container. The admin panel is a second container that writes to `configs/`, exactly as
+you would with a text editor. The website works without it.
 
 The code of the icons is in `modules/`, your content in `configs/`. Changes in `configs/` are live, changes in
 `modules/` need `docker compose up -d --build`.
 
+## Admin panel
+
+A website of its own at port 8081. The public website contains no code, no link and no login of the panel, and can only
+read your files.
+
+- **Everything from `configs/`:** title, colors, background, icons and their order, the settings of every module, texts,
+  posts, music, pictures and books. Only the keys in `.env` are not in the panel
+- **Markdown editor** with preview for posts and texts. Paste an image, and it is uploaded
+- **History:** older versions of your texts and settings, and a trash for deleted files. Both are kept for 30 days
+- **Files and panel together:** use both as you like. Comments in your YAML files stay. If a file was changed in the
+  meantime, the panel asks before it overwrites anything
+
+Saving publishes immediately. Only posts can be drafts.
+
+### Password and second factor
+
+The first start prints a random password into the log. You choose your own at the first login. On the page "Security" you can
+switch on a second factor (2FA): a code from an app on your phone, with recovery codes in case you lose it.
+
+Forgotten the password, or lost phone and recovery codes? This prints a new password, switches 2FA off and ends all sessions:
+
+```bash
+docker compose run --rm admin reset-password
+```
+
+### Open it from the internet
+
+The panel can be reached from your whole network. Without HTTPS others in the same network could read your password, and the
+panel warns you about it. For access from outside, use a reverse proxy with HTTPS and a name of its own:
+
+```
+admin.example.org {
+    reverse_proxy localhost:8081
+}
+```
+
+Then write `TRUST_PROXY=true` into `.env` and run `docker compose up -d`, so that failed logins are counted for the real address. Exactly one
+proxy is supported. It has to pass on the `Host` header unchanged and set `X-Forwarded-Proto` and `X-Forwarded-For`. Caddy
+does that by itself, and it must also allow large uploads (for Nginx: `client_max_body_size`). Make the port
+reachable only from the proxy, as described in [Going online](#going-online), and switch on 2FA.
+
+### Options of the panel
+
+Write them into `.env` next to `docker-compose.yml`, then run `docker compose up -d`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ADMIN` | `1` | `0` switches the panel off |
+| `ADMIN_PORT` | `8081` | port of the panel |
+| `ADMIN_USER` | `1000:1000` | owner of `configs/` and `admin-data/` on Linux: the numbers from `id -u` and `id -g` |
+| `MAX_UPLOAD_MB` | `2048` | largest file for an upload |
+| `TRUST_PROXY` | `false` | `true` behind exactly one reverse proxy. Never without one, otherwise the limit for failed logins can be avoided |
+
 ## Your content
+
+Everything here can also be done in the [admin panel](#admin-panel). The files are the same.
 
 ```
 configs/
@@ -661,8 +734,19 @@ git pull
 docker compose up -d --build
 ```
 
-**Backup:** `configs/`, `.env` and your own folders in `modules/`. Git ignores the `files/` folders with your
+**Backup:** `configs/`, `.env`, your own folders in `modules/` and `admin-data/` (login, history and trash of the panel). Keep
+the backup private: `admin-data/auth.json` contains the secret of your second factor. Git ignores the `files/` folders with your
 music, pictures and books as well as `.env` and `_private/`, so they need a backup of their own.
+
+### Upgrade to the admin panel
+
+If your version had no panel yet, the update starts it too. After it, **port 8081 is open in your network with a login page**.
+
+- You want it: read the first password with `docker compose logs admin` and log in soon. On Linux check `ADMIN_USER` first, see
+  [Quick start](#quick-start)
+- You do not want it: write `ADMIN=0` into `.env` before the update
+- Without Docker, Node.js 22.18 or newer is needed now
+- Your own modules appear in the panel without a change
 
 ### From version 0.1
 
@@ -693,7 +777,7 @@ and posts stay the same.
 
 ## Troubleshooting
 
-First look at the log: `docker compose logs --tail 20`. A mistake looks like this:
+First look at the log: `docker compose logs desktop --tail 20`. A mistake looks like this:
 
 ```
 ERROR     socials/config.yaml, line 12: All sequence items must start at the same column
@@ -727,6 +811,9 @@ The most common mistake is one space too many or too few:
 | Icon not found | Search for the name on [simpleicons.org](https://simpleicons.org) and write it in lower case, without spaces |
 | Link previews show the old text | Other services store previews for a while |
 | `port is already allocated` | Choose another port, see [Quick start](#quick-start) |
+| The panel cannot save, or its container stops with a message about rights | On Linux, `ADMIN_USER` must be the owner of `configs/` and `admin-data/`, see [Options of the panel](#options-of-the-panel) |
+| The panel answers `bad_origin` | The reverse proxy changes the `Host` header. It must pass it on unchanged, including the port |
+| Too many failed logins | Wait for the time shown, or use `reset-password` |
 
 ## Privacy and security
 
@@ -739,6 +826,8 @@ The most common mistake is one space too many or too few:
 - **Modules:** their code has full access to your website. Only install modules from people you trust
 - **Pictures:** the gallery removes hidden data such as the GPS position, unless you publish the originals
 - **Keys:** nothing is published if a key from `.env` appears on the website
+- **Admin panel:** a separate container with its own port. It cannot read the keys in `.env`, and the public website cannot read
+  its passwords. Passwords are only stored as a hash. It needs one cookie for the login and one to recognize your browser
 - **Container:** no root rights, read-only file system, no additional privileges
 - **Your files:** the web server only knows the finished website. Configuration, drafts and `_private/` are not
   reachable
@@ -746,10 +835,10 @@ The most common mistake is one space too many or too few:
 ## Questions
 
 **Do I need to know how to program?**
-No. You should be able to edit text files and type a few commands.
+No. You type a few commands for the installation, and the rest works in the [admin panel](#admin-panel).
 
 **Can several people write?**
-Everyone who can edit the files in `configs/`. There are no user accounts.
+Everyone who can edit the files in `configs/` or knows the password of the admin panel. There is one login, no user accounts.
 
 **Are there comments, a search or a contact form?**
 No. They would need a database or an external service. Link to your mail address or social media instead.
@@ -772,10 +861,14 @@ npm ci
 npm run dev         # live preview, updates after every change
 npm test            # tests of the generator and the modules
 npm run demo        # the finished website at http://localhost:4173
+npm run admin:try   # the admin panel with a copy of configs/, password "try the panel"
 ```
 
 ```
 modules/            the icons, one folder each, see MODULES.md
+admin/              the admin panel, see admin/CONTRACT.md
+├── server/         login, routes, files, history
+└── ui/             the interface (React)
 configs/            the content
 generator/          configs -> website
 ├── cli.mjs         commands "serve" and "build"
