@@ -88,8 +88,6 @@
 .editor-docs a:hover strong{color:var(--accent-light)}
 .editor-doc-buttons{flex:none;display:flex;gap:4px}
 .editor-badge{display:inline-block;margin-right:8px;padding:0 7px;font-size:12px;color:var(--warning);border:1px solid var(--warning)}
-.editor-back{margin-bottom:12px}
-.editor-back .btn{text-decoration:none}
 /* Several texts can be on one page, so each has its own button right below it. */
 .editor-single .savebar{position:static;margin:12px 0 0;box-shadow:none}
 

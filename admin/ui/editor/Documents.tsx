@@ -34,8 +34,8 @@ const texts = {
     createHelp: 'It starts as a draft and is not on the website until you switch that off.', make: 'Create', cancel: 'Cancel', rename: 'Change address', remove: 'Delete',
     renameHelp: 'Links to the old address stop working. Images move along.', renamed: 'Address changed.', deleteTitle: (n: string) => `Delete "${n}"?`,
     deleteText: 'Its images are deleted too. Everything stays in the trash for 30 days, see "History".', deleted: 'Deleted. You find it in the trash under "History".',
-    back: 'All', missing: 'This document does not exist (any more).', details: 'Details', text: 'Text', placeholder: 'Write something …',
-    draftHelp: 'A draft is saved, but not shown on the website.', isDraft: 'Draft, not on the website', isOnline: 'Saving publishes the changes',
+    missing: 'This document does not exist (any more).', details: 'Details', text: 'Text', placeholder: 'Write something …',
+    draftHelp: 'A draft is saved, but not shown on the website.', isDraft: 'Not on the website', isOnline: 'Saving publishes the changes',
     single: 'This text is a single file. It needs a folder of its own before images can be added. Its address stays the same.', makeFolder: 'Create folder', saveFirst: 'Please save or discard your changes first.', folderMade: 'Folder created.',
   },
   de: {
@@ -44,8 +44,8 @@ const texts = {
     createHelp: 'Es beginnt als Entwurf und ist erst auf der Website, wenn du das ausschaltest.', make: 'Anlegen', cancel: 'Abbrechen', rename: 'Adresse ändern', remove: 'Löschen',
     renameHelp: 'Links auf die alte Adresse funktionieren dann nicht mehr. Bilder ziehen mit um.', renamed: 'Adresse geändert.', deleteTitle: (n: string) => `„${n}“ löschen?`,
     deleteText: 'Die Bilder dazu werden auch gelöscht. Alles bleibt 30 Tage im Papierkorb, siehe „Verlauf“.', deleted: 'Gelöscht. Du findest es im Papierkorb unter „Verlauf“.',
-    back: 'Alle', missing: 'Dieses Dokument gibt es nicht (mehr).', details: 'Angaben', text: 'Text', placeholder: 'Schreib etwas …',
-    draftHelp: 'Ein Entwurf wird gespeichert, aber nicht auf der Website gezeigt.', isDraft: 'Entwurf, nicht auf der Website', isOnline: 'Speichern veröffentlicht die Änderungen',
+    missing: 'Dieses Dokument gibt es nicht (mehr).', details: 'Angaben', text: 'Text', placeholder: 'Schreib etwas …',
+    draftHelp: 'Ein Entwurf wird gespeichert, aber nicht auf der Website gezeigt.', isDraft: 'Nicht auf der Website', isOnline: 'Speichern veröffentlicht die Änderungen',
     single: 'Dieser Text ist eine einzelne Datei. Für Bilder braucht er erst einen eigenen Ordner. Seine Adresse bleibt gleich.', makeFolder: 'Ordner anlegen', saveFirst: 'Bitte speichere oder verwirf zuerst deine Änderungen.', folderMade: 'Ordner angelegt.',
   },
 };
@@ -68,10 +68,9 @@ export function Documents({ id, area, open }: DocumentsProps) {
     <Loaded from={list}>
       {({ documents }) => {
         const doc = documents.find((d) => d.slug === open);
-        const back = <p className="editor-back"><a className="btn" href={href('icons', id)}>← {t.back}: {area.title}</a></p>;
-        if (!doc) return <>{back}<Notice kind="warning">{t.missing}</Notice></>;
-        if (doc.problem) return <>{back}<Broken doc={doc} /></>;
-        return <>{back}<Document key={doc.path} id={id} area={area} doc={doc} reload={list.reload} /></>;
+        if (!doc) return <Notice kind="warning">{t.missing}</Notice>;
+        if (doc.problem) return <Broken doc={doc} />;
+        return <Document key={doc.path} id={id} area={area} doc={doc} reload={list.reload} />;
       }}
     </Loaded>
   );

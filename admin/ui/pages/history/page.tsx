@@ -29,6 +29,7 @@ const texts = {
 
 interface Entry { id: string; path: string; time: string; kind: 'text' | 'deleted'; size: number; dir: boolean }
 const STEP = 50;
+const isText = /\.(md|ya?ml|txt|json|css|html?|svg)$/i;
 const size = (n: number, lang: string) => (n < 1000 ? `${n} B` : n < 1_000_000 ? `${(n / 1024).toLocaleString(lang, { maximumFractionDigits: 1 })} KB` : `${(n / 1024 ** 2).toLocaleString(lang, { maximumFractionDigits: 1 })} MB`);
 const time = (s: string, lang: string) => new Date(s).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -82,7 +83,7 @@ function List({ entries, reload }: { entries: Entry[]; reload: () => void }) {
                 <span className="muted">{time(e.time, lang)} · {e.dir && `${t.folder}, `}{size(e.size, lang)}</span>
               </div>
               <div className="buttons">
-                {!e.dir && <a className="btn" href={href('history', e.id)} aria-label={`${t.look}: ${e.path}, ${time(e.time, lang)}`}>{t.look}</a>}
+                {!e.dir && isText.test(e.path) && <a className="btn" href={href('history', e.id)} aria-label={`${t.look}: ${e.path}, ${time(e.time, lang)}`}>{t.look}</a>}
                 <Button aria-label={`${t.restore}: ${e.path}, ${time(e.time, lang)}`} onClick={async () => { if (await restore(e, t)) reload(); }}>{t.restore}</Button>
               </div>
             </li>
