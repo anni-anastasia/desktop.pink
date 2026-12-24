@@ -179,3 +179,45 @@ test('history: settings yes, private paths no', async (t) => {
   assert.equal((await call('POST', `/api/history/${icon.id}/restore`)).status, 200);
   assert.ok(await store.readYaml('music/config.yaml'));
 });
+
+test('lists say what may be uploaded', async (t) => {
+  const { call } = await setup(t);
+  assert.deepEqual((await call('GET', '/api/files?path=music/files')).upload, { accept: null, limit: 100_000 });
+  assert.ok((await call('GET', '/api/files?path=about')).upload.accept.includes('.png'));
+  assert.equal((await call('GET', '/api/files?path=music')).upload, null);
+});
+
+test('thumbnails: small, only for photos, with the same rules', async (t) => {
+  const { config, base } = await setup(t);
+  const put = (rel, data) => fs.writeFile(path.join(config.contentDir, rel), data);
+  const { default: sharp } = await import('sharp');
+  const noise = Buffer.from(Array.from({ length: 400 * 400 * 3 }, (_, i) => (i * 7919) % 251));
+  const photo = await sharp(noise, { raw: { width: 400, height: 400, channels: 3 } }).png({ compressionLevel: 0 }).toBuffer();
+  await put('gallery/files/photo.png', photo);
+  await put('gallery/files/broken.png', Buffer.alloc(60_000, 'x'));
+  await put('gallery/files/x.svg', `<svg>${' '.repeat(60_000)}</svg>`);
+  const get = (rel) => fetch(`${base}/api/thumb?path=${encodeURIComponent(rel)}`);
+  const small = await get('gallery/files/photo.png');
+  assert.equal(small.headers.get('content-type'), 'image/webp');
+  assert.equal(small.headers.get('content-security-policy'), "sandbox; default-src 'none'");
+  assert.equal((await sharp(Buffer.from(await small.arrayBuffer())).metadata()).width, 320);
+  assert.equal((await get('gallery/files/broken.png')).headers.get('content-length'), '60000');
+  const svg = await get('gallery/files/x.svg');
+  assert.equal(svg.headers.get('content-type'), 'image/svg+xml');
+  assert.equal(svg.headers.get('content-security-policy'), "sandbox; default-src 'none'");
+  assert.equal((await get('about/config.yaml')).status, 403);
+  assert.equal((await get('../x.png')).status, 400);
+});
+
+test('history: an old version comes with the current text', async (t) => {
+  const { store, call } = await setup(t);
+  const { version } = await store.readText('about/content.md');
+  await store.writeText('about/content.md', 'new', { version });
+  const [old] = (await call('GET', '/api/history?path=about/content.md')).entries;
+  assert.equal((await call('GET', `/api/history/${old.id}`)).current, 'new');
+  await store.upload('music/files/x.mp3', [Buffer.from([0, 255, 1])]);
+  await store.remove('music/files/x.mp3');
+  const [gone] = (await call('GET', '/api/history?path=music/files/x.mp3')).entries;
+  const answer = await call('GET', `/api/history/${gone.id}`);
+  assert.deepEqual([answer.text, answer.current], [null, null]);
+});

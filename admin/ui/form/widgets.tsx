@@ -1,22 +1,22 @@
 // The controls of the forms. All of them take the same props, so they can also be used alone inside a <Field>.
 // onChange(undefined) means: not set.
 import { useEffect, useRef, useState, type HTMLInputTypeAttribute, type KeyboardEvent } from 'react';
-import { useApi } from '../api';
+import { isImage } from '../files/logic.mjs';
+import { Picker } from '../files/Picker';
 import { useTexts } from '../lang';
-import type { FileEntry } from '../types';
-import { Button, Glyph, Loaded, type ControlProps } from '../ui';
+import { Button, type ControlProps } from '../ui';
 import { parseNumber } from './logic.mjs';
 import { Picture } from './Picture';
 
 const texts = {
   en: {
     on: 'On', off: 'Off', none: 'Nothing chosen', standard: 'Default', choose: 'Choose …', close: 'Close list', pick: 'Pick a color',
-    up: 'Back', empty: 'No files here.', folder: 'Use this folder', files: 'Files', add: 'Add', remove: 'Remove', tag: 'New entry',
+    add: 'Add', remove: 'Remove', tag: 'New entry',
     noNumber: 'This is not a number.',
   },
   de: {
     on: 'An', off: 'Aus', none: 'Nichts gewählt', standard: 'Standard', choose: 'Auswählen …', close: 'Liste schließen', pick: 'Farbe wählen',
-    up: 'Zurück', empty: 'Hier sind keine Dateien.', folder: 'Diesen Ordner nehmen', files: 'Dateien', add: 'Hinzufügen', remove: 'Entfernen', tag: 'Neuer Eintrag',
+    add: 'Hinzufügen', remove: 'Entfernen', tag: 'Neuer Eintrag',
     noNumber: 'Das ist keine Zahl.',
   },
 };
@@ -176,7 +176,7 @@ export function ImageInput({ fileRoot, folder, ...rest }: FileProps) {
   return <Chooser {...rest} base={fileRoot} start={folder} images />;
 }
 
-function Chooser({ value, onChange, fallback, base, start = '', images, fileRoot: _, folder: _f, ...rest }: ChooserProps) {
+function Chooser({ value, onChange, fallback, base, start, images, fileRoot: _, folder: _f, ...rest }: ChooserProps) {
   const t = useTexts(texts);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -184,49 +184,13 @@ function Chooser({ value, onChange, fallback, base, start = '', images, fileRoot
   return (
     <div className="chooser">
       <div className="row">
-        {images && base && value && <span className="icon-preview"><Picture path={`${base}/${value}`} /></span>}
+        {base && value && (images || isImage(value)) && <span className="icon-preview"><Picture path={`${base}/${value}`} /></span>}
         <Input {...rest} value={value} fallback={fallback} onChange={onChange} autoComplete="off" />
         {base && (
           <button type="button" className="btn" ref={button} aria-expanded={open} disabled={rest.disabled} onClick={() => setOpen(!open)}>{open ? t.close : t.choose}</button>
         )}
       </div>
-      {open && base && <Browser base={base} start={start} images={images} choose={choose} />}
-    </div>
-  );
-}
-
-const IMAGE = /\.(png|jpe?g|webp|gif|svg|avif)$/i;
-function Browser({ base, start, images, choose }: { base: string; start: string; images?: boolean; choose: (path: string) => void }) {
-  const t = useTexts(texts);
-  const [folder, setFolder] = useState(start);
-  const files = useApi<{ entries: FileEntry[] }>(`/api/files?path=${encodeURIComponent([base, folder].filter(Boolean).join('/'))}`);
-  const below = (path: string) => path.slice(base.length + 1);
-  return (
-    <div className="chooser-list" role="group" aria-label={t.files}>
-      {folder && (
-        <div className="row">
-          <Button onClick={() => setFolder(folder.split('/').slice(0, -1).join('/'))}>← {t.up}</Button>
-          <span className="muted grow">{folder}/</span>
-          {!images && <Button onClick={() => choose(folder)}>{t.folder}</Button>}
-        </div>
-      )}
-      <Loaded from={files}>
-        {({ entries }) => {
-          const shown = entries.filter((e) => e.dir || !images || IMAGE.test(e.name));
-          return shown.length ? (
-            <ul>
-              {shown.map((e) => (
-                <li key={e.path}>
-                  <button type="button" className="entry" onClick={() => (e.dir ? setFolder(below(e.path)) : choose(below(e.path)))}>
-                    {images && !e.dir ? <span className="icon-preview"><Picture path={e.path} /></span> : <Glyph icon={{ text: e.dir ? '▸' : '▪' }} />}
-                    <span>{e.name}{e.dir && '/'}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="muted">{t.empty}</p>;
-        }}
-      </Loaded>
+      {open && base && <Picker base={base} start={start} images={images} folders={!images} value={value} choose={choose} />}
     </div>
   );
 }

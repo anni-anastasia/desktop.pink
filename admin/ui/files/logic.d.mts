@@ -1,0 +1,10 @@
+export function join(...parts: (string | undefined)[]): string;
+export function extension(name: string): string;
+export function isImage(name: string): boolean;
+export function accepts(accept: string[] | null | undefined, name: string): boolean;
+export function findName(names: string[], name: string): string | undefined;
+export function cleanName(name: string): string;
+export function freeName(names: string[], name: string): string;
+export function pastedName(name: string | undefined, type: string, now?: Date): string;
+export function encodeAddress(path: string): string;
+export function formatSize(size: number, lang?: string): string;
