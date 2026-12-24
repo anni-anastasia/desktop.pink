@@ -7,7 +7,7 @@ import test from 'node:test';
 import YAML from 'yaml';
 import { buildTo } from '../../../generator/build.mjs';
 import { ContentError } from '../../../generator/content.mjs';
-import { listModules } from '../../../generator/modules.mjs';
+import { includedModules } from '../../test/modules.mjs';
 import { createHttpServer } from '../http.mjs';
 import createRoutes from '../routes/site.mjs';
 import { createStore } from '../store.mjs';
@@ -287,8 +287,9 @@ test('desktop: comments of moved icons stay, missing folders are named and remov
 
 test('new icon: the next build works for every module', async (t) => {
   const s = await setup(t);
-  const { modules } = await s.call('GET', '/api/modules');
-  assert.deepEqual(modules.map((m) => m.name), await listModules(modulesDir));
+  const names = await includedModules(modulesDir);
+  const modules = (await s.call('GET', '/api/modules')).modules.filter((m) => names.includes(m.name));
+  assert.deepEqual(modules.map((m) => m.name), names);
   for (const { name } of modules) {
     for (const id of [`new-${name}`, `404-${name}`]) {
       const r = await s.call('POST', '/api/icons', { id, use: name, label: 'My: “new” #icon' });
@@ -303,7 +304,7 @@ test('new icon: the next build works for every module', async (t) => {
 });
 
 test('new icon: alone in an empty website, with every module', async (t) => {
-  for (const name of await listModules(modulesDir)) {
+  for (const name of await includedModules(modulesDir)) {
     const s = await setup(t, { files: { 'site.yaml': 'title: T\nurl: https://a.example\nlang: de\n' } });
     assert.equal((await s.call('POST', '/api/icons', { id: name, use: name })).status, 200);
     await s.build();

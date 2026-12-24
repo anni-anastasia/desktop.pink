@@ -177,7 +177,8 @@ read your files.
 - **Everything from `configs/`:** title, colors, background, icons and their order, the settings of every module, texts,
   posts, music, pictures and books. Only the keys in `.env` are not in the panel
 - **Markdown editor** with preview for posts and texts. Paste an image, and it is uploaded
-- **History:** older versions of your texts and settings, and a trash for deleted files. Both are kept for 30 days
+- **History:** older versions of your texts and settings, and a trash for deleted files. The panel keeps the last 30
+  versions of each text, and deleted files for 30 days
 - **Files and panel together:** use both as you like. Comments in your YAML files stay. If a file was changed in the
   meantime, the panel asks before it overwrites anything
 

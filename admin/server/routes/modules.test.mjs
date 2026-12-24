@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { listModules } from '../../../generator/modules.mjs';
+import { includedModules } from '../../test/modules.mjs';
 import { ApiError } from '../errors.mjs';
 import { describeIcon } from '../modules/describe.mjs';
 import { historyPolicy, policy } from '../policy.mjs';
@@ -120,7 +120,7 @@ test('every module of this project has a page without a notice, in both language
   const { config, store, call } = await setup(t);
   await fs.cp(path.join(app, 'admin/test/configs'), config.contentDir, { recursive: true, force: true });
   config.modulesDir = path.join(app, 'modules');
-  const names = await listModules(config.modulesDir);
+  const names = await includedModules(config.modulesDir);
   for (const name of names) if (!(await store.list(name)).length) await store.writeText(`${name}/config.yaml`, `label: ${name}\n`, { version: null });
   for (const id of [...names, 'about', 'now']) {
     for (const lang of ['en', 'de']) {

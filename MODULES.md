@@ -168,19 +168,27 @@ Widgets: `input`, `textarea`, `markdown`, `number`, `slider`, `switch`, `select`
 
 - Settings you do not mention appear under "More", so nothing gets lost
 - After a mistake in `admin.mjs` the panel shows the form of level 1 and says what is wrong
-- **The panel can only touch folders and files that are named here.** Uploads need an entry in `files`
+- **The panel can only touch folders and files that are named here**, and pictures next to
+  `config.yaml`. All other uploads need an entry in `files`
 - `accept` helps to choose files, it is not a protection. Check files in `load`
 
 **3. `admin.tsx`** is a page of your own, for example with a map. It replaces the settings, files and texts, while name, icon and
 window stay:
 
 ```tsx
-import { type AdminProps, Files, SchemaForm } from '@admin';
+import { type AdminProps, Button, SchemaForm } from '@admin';
 
-export default function Admin({ id, values, page, change, save, saving, dirty, lang, api, toast }: AdminProps) { … }
+export default function Admin({ id, values, page, change, save, saving, dirty }: AdminProps) {
+  return (
+    <>
+      <SchemaForm sections={page.sections} values={values} onChange={change} fileRoot={id} />
+      <Button onClick={save} disabled={!dirty || saving}>Save</Button>
+    </>
+  );
+}
 ```
 
-Import only from `@admin`, `react` and your own folder. `@admin` has the forms, the Markdown editor and the file manager, see
+The props also contain `lang`, `api` and `toast`. Import only from `@admin`, `react` and your own folder. `@admin` has the forms, the Markdown editor and the file manager, see
 `admin/ui/kit.tsx`. Name all files that belong to the panel `admin.*`: only these are left out of the image of the public website.
 
 `npm run admin:try` opens the panel with a copy of `configs/`. After a change in `modules/`, build the images again.
