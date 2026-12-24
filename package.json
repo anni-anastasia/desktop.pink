@@ -49,7 +49,7 @@
     "desktop.pink": "generator/cli.mjs"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.18"
   },
   "repository": {
     "type": "git",
