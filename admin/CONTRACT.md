@@ -157,11 +157,14 @@ with `fs.watchFile` every second, because events do not always arrive with Docke
 | `PUT /api/site` | `{ changes, version }` → `{ version, values, change }`. 422 `invalid` with `details.problems: [{ path, message }]` |
 | `GET /api/blocklist`, `PUT /api/blocklist` | `{ text, version, active }`; `{ text, version, active }` → the same with `change` |
 | `GET /api/favicon`, `PUT /api/favicon?type=svg` (raw), `DELETE /api/favicon` | |
-| `GET /api/modules` | `{ modules: [{ name, label, icon }] }` |
-| `GET /api/icons` | `{ icons: [{ id, use, label, icon, state: 'shown' \| 'hidden' \| 'off', problem? }], version }` in the order of the desktop |
+| `GET /api/favicon/image` | the image the website shows, also without an own file |
+| `POST /api/theme` | `{ theme }` → `{ colors, warnings, problems }` for a theme that is not saved yet |
+| `GET /api/icon?value=`, `GET /api/brands?q=` | `{ icon: IconValue \| null }`; `{ brands: [{ name, icon }], more }` |
+| `GET /api/modules` | `{ modules: [{ name, label, icon, window, needs: FieldInfo[], problem? }] }`, `needs`: what must be asked for a new icon |
+| `GET /api/icons` | `{ icons: [{ id, use, label, icon, state: 'shown' \| 'hidden' \| 'off', window, problem? }], version, missing? }` in the order of the desktop. `missing`: names in site.yaml without a folder |
 | `PUT /api/desktop` | `{ desktop: string[], hidden: string[], version }` → `{ version, change }` |
-| `POST /api/icons` | `{ id, use, label }` → `{ id, change }`. Creates everything that is needed so that the next build works |
-| `DELETE /api/icons/:id` | `{ change }`. Removes it from all lists in site.yaml first |
+| `POST /api/icons` | `{ id, use, label, settings? }` → `{ id, change }`. Creates everything that is needed so that the next build works |
+| `DELETE /api/icons/:id` | `{ change }`. Removes it from all lists in site.yaml first. 409 `in_use` if the background image is in its folder |
 
 ### Modules (`routes/modules.mjs`)
 
