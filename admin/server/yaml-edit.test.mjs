@@ -5,7 +5,7 @@ import test from 'node:test';
 import YAML from 'yaml';
 import { applyChanges, editMarkdown, editYamlText, readMarkdown, readYamlText } from './yaml-edit.mjs';
 
-const configs = fileURLToPath(new URL('../../configs/', import.meta.url));
+const configs = fileURLToPath(new URL('../test/configs/', import.meta.url));
 const real = (name) => readFileSync(configs + name, 'utf8');
 const set = (path, value) => ({ path: path.split('.').map((k) => (/^\d+$/.test(k) ? Number(k) : k)), value });
 const edit = (text, ...changes) => editYamlText(text, changes).text;

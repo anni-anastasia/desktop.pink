@@ -1,0 +1,2 @@
+You found it! Replace this file with your own secret:
+configs/terminal/filesystem/home/guest/dot_secret/treasure.txt

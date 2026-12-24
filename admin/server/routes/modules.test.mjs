@@ -118,7 +118,7 @@ test('a new module appears with settings, files and documents, without any chang
 
 test('every module of this project has a page without a notice, in both languages', async (t) => {
   const { config, store, call } = await setup(t);
-  await fs.cp(path.join(app, 'configs'), config.contentDir, { recursive: true, force: true });
+  await fs.cp(path.join(app, 'admin/test/configs'), config.contentDir, { recursive: true, force: true });
   config.modulesDir = path.join(app, 'modules');
   const names = await listModules(config.modulesDir);
   for (const name of names) if (!(await store.list(name)).length) await store.writeText(`${name}/config.yaml`, `label: ${name}\n`, { version: null });

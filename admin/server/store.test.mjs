@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createStore } from './store.mjs';
 
-const real = fileURLToPath(new URL('../../configs/', import.meta.url));
+const real = fileURLToPath(new URL('../test/configs/', import.meta.url));
 const DAY = 86_400_000;
 
 // A store on a copy of the real configs/.

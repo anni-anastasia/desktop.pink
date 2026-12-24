@@ -1,0 +1,4 @@
+# Every file or folder in posts/ is a post. Copy posts/_template for a new one.
+label: Blog
+window:
+  title: C:\BLOG

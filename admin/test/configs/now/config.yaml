@@ -1,0 +1,7 @@
+use: text
+label: Now
+icon: ◷
+window:
+  title: NOW.LOG
+  width: 380
+  height: 260

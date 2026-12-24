@@ -10,7 +10,7 @@ import { ApiError } from '../errors.mjs';
 import { createStore } from '../store.mjs';
 import createRoutes, { disposition, parseRange } from './files.mjs';
 
-const real = fileURLToPath(new URL('../../../configs/', import.meta.url));
+const real = fileURLToPath(new URL('../../test/configs/', import.meta.url));
 
 // A small stand-in for http.mjs.
 async function setup(t) {

@@ -1,0 +1,11 @@
+# Put your music into files/. Folders become folders in the player.
+# Title, artist and cover come from the files themselves.
+label: Music
+
+settings:
+  # Music that starts with the first click of a visitor. They can switch it off in the taskbar.
+  background:
+    enabled: false
+    play: ''          # a file or folder in files/, for example "chill" or "chill/song.mp3". Empty: everything
+    volume: 0.3       # 0 to 1 (iPhones and iPads ignore it)
+    shuffle: true

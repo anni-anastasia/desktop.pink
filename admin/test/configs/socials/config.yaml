@@ -1,0 +1,22 @@
+label: Links
+
+settings:
+  # Shown in this order.
+  #   name, url    required
+  #   label        text to show (optional, otherwise the address)
+  #   icon         name from https://simpleicons.org in lower case, "mail", an emoji,
+  #                or an image from the folder configs/icons/ (optional)
+  items:
+    - name: Mastodon
+      url: https://mastodon.example/@you
+      label: "@you@mastodon.example"
+      icon: mastodon
+
+    - name: GitHub
+      url: https://github.com/your-name
+      label: your-name
+      icon: github
+
+    - name: Mail
+      url: mailto:you@example.org
+      icon: mail

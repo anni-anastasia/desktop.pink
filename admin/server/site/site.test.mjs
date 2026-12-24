@@ -12,7 +12,7 @@ import { createHttpServer } from '../http.mjs';
 import createRoutes from '../routes/site.mjs';
 import { createStore } from '../store.mjs';
 
-const real = fileURLToPath(new URL('../../../configs/', import.meta.url));
+const real = fileURLToPath(new URL('../../test/configs/', import.meta.url));
 const modulesDir = fileURLToPath(new URL('../../../modules/', import.meta.url));
 
 // The real HTTP server, only without a login. files replaces the content of configs/.
