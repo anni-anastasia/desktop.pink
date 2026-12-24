@@ -6,9 +6,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import chokidar from 'chokidar';
-import { buildTo, ContentError, placeholder, publish } from './build.mjs';
+import { buildTo, ContentError, placeholder } from './build.mjs';
 import { detectLang } from './content.mjs';
+import { watchAndBuild } from './live.mjs';
 import { messages } from './messages.mjs';
 
 const app = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -61,66 +61,22 @@ async function serve() {
   let policy = csp([]);
   await fs.writeFile(cspFile, policy);
   let nginx;
-  let refreshTimer;
-  let refresh = null;
   const t = messages(await detectLang(cfg.contentDir));
   await placeholder(outDir, t.waiting);
 
-  async function run() {
-    let status = 'ok';
-    try {
-      const r = await publish(cfg, outDir);
-      if (r.base) r.warnings.push(r.t.subpath(r.base));
-      reportSuccess(r);
-      refresh = r.refresh;
-      if (csp(r.connect) !== policy) {
-        policy = csp(r.connect);
-        await fs.writeFile(cspFile, policy);
-        nginx?.kill('SIGHUP');
-      }
-    } catch (e) {
-      status = 'error';
-      const now = messages(await detectLang(cfg.contentDir));
-      reportError(e, now);
-      log(now.error, now.kept);
-    }
-    await fs.writeFile(statusFile, status);
-    // Modules with data from an API are built again after some time.
-    clearTimeout(refreshTimer);
-    if (refresh) refreshTimer = setTimeout(trigger, Math.min(refresh, 1440) * 60_000);
-  }
-
-  let timer;
-  let running = false;
-  let again = false;
-  async function trigger() {
-    if (running) {
-      again = true;
-      return;
-    }
-    running = true;
-    do {
-      again = false;
-      await run();
-    } while (again);
-    running = false;
-  }
-
-  const watcher = chokidar.watch(cfg.contentDir, {
-    ignoreInitial: true,
-    // Docker Desktop (Windows, macOS) does not always report file changes.
-    usePolling: env.WATCH_POLLING === 'true',
-    ignored: (p) => p !== cfg.contentDir && /(^\..+|~|\.sw[a-z])$/.test(path.basename(p)),
+  const live = watchAndBuild({
+    cfg, outDir, log, reportError, reportSuccess,
+    polling: env.WATCH_POLLING === 'true',
+    async online(r) {
+      if (csp(r.connect) === policy) return;
+      policy = csp(r.connect);
+      await fs.writeFile(cspFile, policy);
+      nginx?.kill('SIGHUP');
+    },
+    finished: (state) => fs.writeFile(statusFile, state),
   });
-  watcher.on('all', () => {
-    clearTimeout(timer);
-    timer = setTimeout(trigger, 700);
-  });
-  watcher.on('error', (e) => log(t.error, e.message));
-  watcher.on('ready', () => {
-    log(t.watching);
-    trigger();
-  });
+  // Without this, the admin panel would wait for a build that nobody finishes.
+  process.on('exit', () => live.interrupt(t.interrupted));
 
   nginx = spawn('nginx', ['-e', 'stderr', '-c', env.NGINX_CONF ?? path.join(app, 'nginx.conf')], { stdio: 'inherit' });
   nginx.on('error', (e) => { log(t.error, e.message); process.exit(1); });

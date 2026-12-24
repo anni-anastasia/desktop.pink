@@ -1,0 +1,12 @@
+# Put pictures (jpg, png, webp, gif, avif) into files/. Folders in it become folders in the gallery.
+# Visitors get smaller copies without metadata, so nobody can see where a photo was taken.
+label: Gallery
+
+settings:
+  size: 1920                # longest edge in pixels, 400 to 4000
+  quality: 82               # 40 to 100, more means larger files
+  slideshow_seconds: 5      # 2 to 60
+
+  # true adds a download link for the unchanged files.
+  # Careful: originals of a phone or camera can contain the GPS position, for example of your home.
+  originals: false

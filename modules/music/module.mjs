@@ -93,7 +93,7 @@ export default {
         const image = await ctx.cached(['cover', VERSION, rel, size, mtime], '.webp', async (tmp) => {
           const { default: sharp } = await import('sharp');
           const { picture } = await readTags(file);
-          await sharp(picture).rotate().resize(COVER, COVER, { fit: 'cover' }).webp({ quality: 78 }).toFile(tmp);
+          await sharp(picture, { limitInputPixels: 60e6 }).rotate().resize(COVER, COVER, { fit: 'cover' }).webp({ quality: 78 }).toFile(tmp);
         });
         covers.set(cover, ctx.publish(image, `covers/${cover}.webp`));
       } catch (e) {

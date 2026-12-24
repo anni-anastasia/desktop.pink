@@ -1,0 +1,6 @@
+# The text of this window is in content.md. Images next to it can be used there.
+use: text
+label: About me
+icon: ▣
+window:
+  title: ABOUT ME.TXT

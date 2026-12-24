@@ -8,10 +8,12 @@
 // { type: 'icon' }                               character, brand name or image from configs/icons
 // { type: 'image' }                              image in the folder of the config, becomes its address
 // { type: 'date' }                               2026-12-31
+// { type: 'markdown' }                           text, becomes clean HTML. Images are in the folder of the config
 // { type: 'list', of: <description> }
 // { type: 'map', fields: { name: <description> } }
 //
-// Every description can have "default", "required: true" and "private: true" (never sent to the browser).
+// Every description can have "default", "required: true" and "private: true" (never sent to the browser),
+// and for the admin panel "label" and "help" (text or { en, de }). The website does not use these two.
 
 export const isText = (v) => (typeof v === 'string' && v.trim() !== '') || typeof v === 'number';
 export const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -36,7 +38,7 @@ export function safeUrl(value, base = '') {
 
 const fallbackOf = (d) => d.default ?? { list: [], map: undefined, bool: false }[d.type] ?? null;
 
-// tools: { t, problems, warnings, base, icon(value, label), image(value) }
+// tools: { t, problems, warnings, base, icon(value, label), image(value), markdown(text) }
 export async function readSettings(fields, input, label, tools) {
   const { t, problems, warnings } = tools;
   if (input != null && !isMap(input)) {
@@ -52,7 +54,7 @@ export async function readSettings(fields, input, label, tools) {
       if (d.required) problems.push(t.required(label, key));
       result[key] = d.type === 'map' && d.default === undefined
         ? (d.required ? null : await readSettings(d.fields, {}, `${label}: ${key}`, tools))
-        : fallbackOf(d);
+        : d.type === 'markdown' && d.default != null ? tools.markdown(String(d.default)) : fallbackOf(d);
     } else result[key] = await readValue(d, value, `${label}: ${key}`, tools);
   }
   return result;
@@ -67,6 +69,8 @@ async function readValue(d, value, label, tools) {
   switch (d.type) {
     case 'text':
       return typeof value === 'string' || typeof value === 'number' ? String(value) : fail(t.text(label));
+    case 'markdown':
+      return typeof value === 'string' || typeof value === 'number' ? tools.markdown(String(value)) ?? fail(t.markdown(label)) : fail(t.text(label));
     case 'number': {
       const { min = -Infinity, max = Infinity } = d;
       return typeof value === 'number' && value >= min && value <= max ? value : fail(t.number(label, min, max));

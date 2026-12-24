@@ -1,0 +1,3 @@
+# Password hash, 2FA and old versions of your files. Never publish this folder.
+*
+!.gitignore

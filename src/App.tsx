@@ -40,6 +40,7 @@ export function App({ boot }: { boot: Boot }) {
   const [visible, setVisible] = useState(!document.hidden);
   const mobile = view.w <= MOBILE;
   const top = focused(wins);
+  const icons = site.apps.filter((a) => !a.hidden);
 
   const appOf = (id: string) => site.apps.find((a) => a.id === id);
   const routeOf = (id: string) => {
@@ -161,7 +162,7 @@ export function App({ boot }: { boot: Boot }) {
     <>
       <main className="desktop" style={wallpaper}>
         {bg.type === 'stars' && <Sky config={bg} />}
-        <div className="desktop-icons">{site.apps.map((a) => launcher(a, 'icon'))}</div>
+        <div className="desktop-icons">{icons.map((a) => launcher(a, 'icon'))}</div>
         {wins.map((w) => (
           <Window key={w.id} win={w} title={titleOf(w.id)} active={top?.id === w.id} mobile={mobile} view={view} strings={strings} dispatch={dispatch}>
             {content(w.id)}
@@ -172,7 +173,7 @@ export function App({ boot }: { boot: Boot }) {
       {menu && (
         <nav className="startmenu" ref={menuRef} aria-label={strings.start_menu}>
           <div className="menu-head">{site.title}</div>
-          <div className="menu-items">{site.apps.map((a) => launcher(a))}</div>
+          <div className="menu-items">{icons.map((a) => launcher(a))}</div>
           {site.dontClick.length > 0 && (
             <>
               <div className="divider" />

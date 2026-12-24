@@ -46,7 +46,7 @@ export function renderSite({ shell, content, themeVersion, faviconPath }) {
   const files = [];
 
   const fallback = (a) => `<h1>${esc(a.label)}</h1>${a.fallback || `<p>${esc(a.description)}</p>`}`;
-  const nav = items(apps.map((a) => link(a.url ?? `${base}/${a.id}`, a.label)));
+  const nav = items(apps.filter((a) => !a.hidden).map((a) => link(a.url ?? `${base}/${a.id}`, a.label)));
   const windows = apps.filter((a) => !a.url);
 
   const first = apps.find((a) => a.id === site.startWindows[0]);
@@ -71,7 +71,7 @@ export function renderSite({ shell, content, themeVersion, faviconPath }) {
     fallback: `<h1>${esc(strings.not_found)}</h1><p>${link(`${base}/`, strings.back)}</p>`,
   })]);
 
-  const routes = ['/', ...windows.flatMap((a) => [`/${a.id}`, ...a.routes.map((r) => `/${a.id}/${r.path}`)])];
+  const routes = ['/', ...windows.filter((a) => !a.hidden).flatMap((a) => [`/${a.id}`, ...a.routes.map((r) => `/${a.id}/${r.path}`)])];
   files.push(['sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${routes.map((r) => `  <url><loc>${esc(site.url + r)}</loc></url>`).join('\n')}

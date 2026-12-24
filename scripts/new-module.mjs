@@ -83,7 +83,7 @@ async function main() {
     CLASS: /^\d/.test(name) ? `m-${name}` : name, // a class cannot start with a digit
   };
   const template = path.join(templates, option('api') ? 'api' : option('game') ? 'game' : 'simple');
-  for (const [file, dir] of [['module.mjs', moduleDir], ['view.tsx', moduleDir], ['style.css', moduleDir], ['config.yaml', configDir]]) {
+  for (const [file, dir] of [['module.mjs', moduleDir], ['admin.mjs', moduleDir], ['view.tsx', moduleDir], ['style.css', moduleDir], ['config.yaml', configDir]]) {
     const text = await fs.readFile(path.join(template, file), 'utf8');
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, file), text.replace(/__([A-Z]+)__/g, (_, key) => fields[key]), { flag: 'wx' });
@@ -103,6 +103,7 @@ async function main() {
     ['npm run dev', `shows the website, open /${name}`],
     [`modules/${name}/view.tsx`, 'the window'],
     [`modules/${name}/module.mjs`, 'settings, texts and data'],
+    [`modules/${name}/admin.mjs`, 'how the admin panel shows the settings'],
     [`configs/${name}/config.yaml`, 'values for this website'],
     ['MODULES.md', 'everything a module can do'],
   ];

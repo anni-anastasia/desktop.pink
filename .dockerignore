@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-admin
 out
 .dev
 configs
@@ -7,3 +8,4 @@ docs
 .env
 .git
 .github
+admin-data

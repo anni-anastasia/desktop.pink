@@ -75,6 +75,13 @@ test('animations stay animated in the large version only', async () => {
   assert.equal((await sharp(await s.read('gallery/thumbs/move.gif.webp', null)).metadata()).pages ?? 1, 1);
 });
 
+test('small files with far too many pixels are skipped', async () => {
+  const bomb = await sharp({ create: { width: 12_000, height: 12_000, channels: 3, background: '#000' } }).png().toBuffer();
+  const s = await build({ 'gallery/files/bomb.png': bomb, 'gallery/files/ok.png': await png });
+  assert.deepEqual(s.images.map((p) => p.path), ['ok.png']);
+  assert.match(s.warnings.find((w) => w.includes('bomb.png')), /skipped.*pixel limit/);
+});
+
 test('broken files and HEIC only cause a warning', async () => {
   const jpg = await image(400, 300).jpeg().toBuffer();
   const s = await build({

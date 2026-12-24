@@ -166,6 +166,24 @@ test('scripts are removed, embedded JSON stays intact', async () => {
   assert.match((await s.boot('blog/x/index.html')).page.data.html, /<code>/);
 });
 
+test('addresses, headers and texts that would stop the build name their file', async () => {
+  for (const url of ['https://a:99999', 'https://[', 'https://a%']) {
+    const s = await setup({ 'content/site.yaml': `title: T\nurl: "${url}"\n` });
+    await assert.rejects(s.run(), (e) => /"url" must look like/.test(e.problems[0]), url);
+  }
+  const many = Array.from({ length: 30_000 }, (_, i) => `k${i}: 1`).join('\n');
+  const s = await setup({
+    'content/blog/posts/deep.md': doc('title: X\ndate: 2026-02-01', '> '.repeat(5000)),
+    'content/blog/posts/long.md': doc(`title: X\ndate: 2026-02-01\n${many}`),
+    'content/blog/posts/alias.md': doc(`title: X\ndate: 2026-02-01\na: &a [x]\nb: [${Array(50).fill('*a').join(', ')}]`),
+    'content/about/content.md': '> '.repeat(5000),
+  });
+  await assert.rejects(s.run(), (e) => {
+    for (const part of [/deep\.md: this Markdown/, /long\.md: the header is too long/, /alias\.md, line/, /^about\/content\.md: this Markdown/]) assert.ok(e.problems.some((p) => part.test(p)), String(part));
+    return e.problems.length === 4;
+  });
+});
+
 test('invalid links, dates, names and windows are reported together', async () => {
   const s = await setup({
     'content/site.yaml': `${SITE}desktop: [about, socials, blog, nope]\n`,
@@ -198,6 +216,34 @@ test('desktop: order, labels, links and icon types', async () => {
   assert.equal(site.apps[2].url, 'https://example.net');
   assert.equal(await s.has('out/index.html'), false);
   assert.match(r.warnings.join('\n'), /projects: not listed/);
+});
+
+test('hidden: active without an icon, everything else is off', async () => {
+  const s = await setup({ 'content/site.yaml': `${SITE}desktop: [about]\nhidden: [blog]\n` });
+  const r = await s.run();
+  const { site } = await s.boot();
+  assert.deepEqual(site.apps.map((a) => [a.id, !!a.hidden]), [['about', false], ['blog', true]]);
+  assert.ok(await s.has('blog/one/index.html'));
+  assert.ok(await s.has('rss.xml'));
+  assert.equal(await s.has('projects/index.html'), false);
+  assert.doesNotMatch(await s.out('sitemap.xml'), /blog/);
+  assert.doesNotMatch((await s.out('index.html')).match(/<noscript>.*<\/noscript>/s)[0], /blog/i);
+  assert.doesNotMatch(r.warnings.join('\n'), /blog: not listed/);
+
+  // In both lists, or without "desktop": hidden wins, and it does not open by itself.
+  for (const desktop of ['desktop: [about, blog]\n', '']) {
+    await s.put('content/site.yaml', `${SITE}${desktop}hidden: [about]\n`);
+    await s.run();
+    const { site: both } = await s.boot();
+    assert.deepEqual(both.apps.filter((a) => a.hidden).map((a) => a.id), ['about']);
+    assert.deepEqual(both.startWindows, ['blog']);
+  }
+  await s.put('content/site.yaml', `${SITE}hidden: [about]\nstart_windows: [about]\n`);
+  await s.run();
+  assert.deepEqual((await s.boot()).site.startWindows, ['about']);
+
+  await s.put('content/site.yaml', `${SITE}hidden: [nope]\n`);
+  await assert.rejects(s.run(), /site\.yaml: hidden: "nope" is unknown/);
 });
 
 test('theme: presets are readable, overrides work, mistakes are reported', async () => {

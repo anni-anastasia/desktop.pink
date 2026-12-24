@@ -6,14 +6,23 @@ import YAML from 'yaml';
 import { messages, UI } from './messages.mjs';
 import { loadTheme, skyColors } from './theme.mjs';
 import { createCache } from './cache.mjs';
-import { connectHosts, createContext, hidden, importModule, listModules, segment, SLUG } from './modules.mjs';
+import { connectHosts, createContext, hidden, importModule, listModules, segment, SLUG, tryMarkdown } from './modules.mjs';
 import { isMap, isText, publicSettings, readSettings } from './settings.mjs';
 
 const require = createRequire(import.meta.url);
 // Names with their own meaning in the address or in the configs folder.
 export const RESERVED = ['assets', 'media', 'error', 'icons'];
-const SITE_KEYS = ['title', 'url', 'lang', 'description', 'theme', 'background', 'desktop', 'start_windows', 'dont_click', 'strings', 'blocklist'];
-const CONFIG_KEYS = ['use', 'enabled', 'label', 'icon', 'description', 'window', 'settings', 'strings'];
+export const SITE_KEYS = ['title', 'url', 'lang', 'description', 'theme', 'background', 'desktop', 'hidden', 'start_windows', 'dont_click', 'strings', 'blocklist'];
+export const CONFIG_KEYS = ['use', 'enabled', 'label', 'icon', 'description', 'window', 'settings', 'strings'];
+// The pattern alone would accept a port like 99999.
+export const isSiteUrl = (v) => /^https?:\/\/[^/\s?#]+(\/[\w.~-]+)*\/?$/.test(v) && URL.canParse(v);
+export const BACKGROUND_TYPES = ['stars', 'image', 'color'];
+export const BACKGROUND_KEYS = ['type', 'density', 'speed', 'pixel_size', 'shooting_stars', 'image', 'tile'];
+// pixel_size 0: the browser decides
+export const BACKGROUND_LIMITS = {
+  density: { min: 0, max: 4, default: 1 }, speed: { min: 0, max: 10, default: 1 }, pixel_size: { min: 2, max: 12, default: 0 },
+};
+export const WINDOW_LIMITS = { width: { min: 260, max: 1600, default: 440 }, height: { min: 160, max: 1200, default: 330 } };
 const IMAGE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const ICONS = { mail: 'M2 4h20v16H2V4zm2 3.2V18h16V7.2l-8 6-8-6zM5.4 6l6.6 5 6.6-5H5.4z' };
 
@@ -34,7 +43,38 @@ export async function detectLang(contentDir) {
 
 const exists = (f) => fs.access(f).then(() => true, () => false);
 
-// cfg: { contentDir, modulesDir, cacheDir, url (optional, replaces the address in site.yaml) }
+// Image in the configs folder: { rel, file }, or null. Rejects "../x" as well as hidden and "_private" folders.
+export async function findImage(contentDir, name) {
+  const file = path.join(contentDir, name);
+  const parts = path.relative(contentDir, file).split(path.sep);
+  if (parts.some(hidden) || !IMAGE.test(name) || !(await exists(file))) return null;
+  return { rel: parts.join('/'), file };
+}
+
+// The value of "icon" becomes { path } (brand name), { img } (image in configs/icons) or { text } (character).
+// Returns null if there is no such icon. address({ rel, file }) makes the address of an image.
+export async function resolveIcon(value, contentDir, address) {
+  if (!isText(value)) return null;
+  const v = String(value).trim();
+  if (IMAGE.test(v)) {
+    const image = await findImage(contentDir, path.join('icons', v));
+    return image && { img: address(image) };
+  }
+  if (/^[a-z0-9]{2,}$/.test(v)) {
+    if (Object.hasOwn(ICONS, v)) return { path: ICONS[v] };
+    try {
+      const svg = await fs.readFile(require.resolve(`simple-icons/icons/${v}.svg`), 'utf8');
+      const d = svg.match(/<path d="([^"]+)"/)?.[1];
+      return d ? { path: d } : null;
+    } catch {
+      return null;
+    }
+  }
+  return [...v].length <= 8 && !/[a-z0-9]{2}/i.test(v) ? { text: v } : null;
+}
+
+// cfg: { contentDir, modulesDir, cacheDir, url (optional, replaces the address in site.yaml),
+//        secrets (optional, Map that receives the keys the modules have read) }
 export async function loadContent(cfg) {
   const { contentDir, modulesDir } = cfg;
   const t = messages(await detectLang(contentDir));
@@ -42,14 +82,14 @@ export async function loadContent(cfg) {
   const warnings = [];
   const media = new Map(); // path on the website -> file
   const files = new Map(); // path on the website -> text
-  const secrets = new Map(); // name -> value
+  const secrets = cfg.secrets ?? new Map(); // name -> value
   const connect = new Set(); // hosts the browser may contact
   const cache = createCache(cfg.cacheDir);
   const ctx = { t, problems, warnings };
 
-  const parseYaml = (raw, label, lineOffset = 0) => {
+  const parseYaml = (raw, label, lineOffset = 0, options = {}) => {
     try {
-      return YAML.parse(raw);
+      return YAML.parse(raw, options);
     } catch (e) {
       const line = (e.linePos?.[0].line ?? 1) + lineOffset;
       problems.push(t.yaml(label, line, e.message.split('\n')[0].replace(/ at line \d+, column \d+:?$/, '')));
@@ -105,7 +145,7 @@ export async function loadContent(cfg) {
   let url = '';
   let base = '';
   if (!isText(site.url)) problems.push(t.required('site.yaml', 'url'));
-  else if (!/^https?:\/\/[^/\s?#]+(\/[\w.~-]+)*\/?$/.test(site.url)) problems.push(t.siteUrl);
+  else if (!isSiteUrl(site.url)) problems.push(t.siteUrl);
   else {
     url = String(cfg.url ?? site.url).replace(/\/$/, '');
     base = new URL(url).pathname.replace(/\/$/, '');
@@ -119,32 +159,20 @@ export async function loadContent(cfg) {
     else strings[k] = String(v);
   }
 
-  const imageFile = async (name) => {
-    const file = path.join(contentDir, name);
-    const parts = path.relative(contentDir, file).split(path.sep);
-    // Rejects "../x" as well as hidden and "_private" folders.
-    if (parts.some(hidden) || !IMAGE.test(name) || !(await exists(file))) return null;
-    const target = `/media/${parts.join('/')}`;
+  const publishImage = ({ rel, file }) => {
+    const target = `/media/${rel}`;
     media.set(target, file);
     return base + segment(target);
   };
+  const imageFile = async (name) => {
+    const image = await findImage(contentDir, name);
+    return image && publishImage(image);
+  };
 
   const icon = async (value, label) => {
-    if (!isText(value)) return null;
-    const v = String(value).trim();
-    if (IMAGE.test(v)) {
-      const src = await imageFile(path.join('icons', v));
-      if (src) return { img: src };
-    } else if (/^[a-z0-9]{2,}$/.test(v)) {
-      if (Object.hasOwn(ICONS, v)) return { path: ICONS[v] };
-      try {
-        const svg = await fs.readFile(require.resolve(`simple-icons/icons/${v}.svg`), 'utf8');
-        const d = svg.match(/<path d="([^"]+)"/)?.[1];
-        if (d) return { path: d };
-      } catch { /* reported below */ }
-    } else if ([...v].length <= 8 && !/[a-z0-9]{2}/i.test(v)) return { text: v };
-    warnings.push(t.icon(label, v));
-    return null;
+    const result = await resolveIcon(value, contentDir, publishImage);
+    if (!result && isText(value)) warnings.push(t.icon(label, String(value).trim()));
+    return result;
   };
 
   const theme = loadTheme(site.theme, ctx);
@@ -154,15 +182,19 @@ export async function loadContent(cfg) {
   if (!isMap(bg)) problems.push(t.mapping('site.yaml: background'));
   else {
     const L = 'site.yaml: background';
-    checkKeys(bg, ['type', 'density', 'speed', 'pixel_size', 'shooting_stars', 'image', 'tile'], L);
+    checkKeys(bg, BACKGROUND_KEYS, L);
+    const limited = (key) => {
+      const { min, max, default: fallback } = BACKGROUND_LIMITS[key];
+      return number(bg[key], fallback, min, max, `${L}: ${key}`);
+    };
     const type = bg.type ?? 'stars';
     for (const k of ['shooting_stars', 'tile']) if (bg[k] != null && typeof bg[k] !== 'boolean') problems.push(t.bool(`${L}: ${k}`));
     if (type === 'stars') {
       background = {
         type,
-        density: number(bg.density, 1, 0, 4, `${L}: density`),
-        speed: number(bg.speed, 1, 0, 10, `${L}: speed`),
-        pixelSize: number(bg.pixel_size, 0, 2, 12, `${L}: pixel_size`),
+        density: limited('density'),
+        speed: limited('speed'),
+        pixelSize: limited('pixel_size'),
         shootingStars: bg.shooting_stars ?? true,
         ...(theme ? skyColors(theme) : {}),
       };
@@ -171,7 +203,7 @@ export async function loadContent(cfg) {
       if (!isText(bg.image)) problems.push(t.required(L, 'image'));
       else if (!src) problems.push(t.file(L, bg.image));
       background = { type, src, tile: bg.tile ?? false };
-    } else if (type !== 'color') problems.push(t.oneOf(L, type, ['stars', 'image', 'color']));
+    } else if (type !== 'color') problems.push(t.oneOf(L, type, BACKGROUND_TYPES));
   }
 
   /* ---------- Modules: every folder with a config.yaml is an icon on the desktop ---------- */
@@ -185,12 +217,19 @@ export async function loadContent(cfg) {
   }
   known.sort();
 
-  const wanted = [];
-  for (const id of site.desktop == null ? known : list(site.desktop, 'site.yaml: desktop')) {
-    if (!known.includes(id)) problems.push(t.oneOf('site.yaml: desktop', isMap(id) ? JSON.stringify(id) : id, known));
-    else if (wanted.includes(id)) problems.push(t.duplicate('site.yaml: desktop', id));
-    else wanted.push(id);
-  }
+  const readIds = (value, label) => {
+    const ids = [];
+    for (const id of list(value, label)) {
+      if (!known.includes(id)) problems.push(t.oneOf(label, isMap(id) ? JSON.stringify(id) : id, known));
+      else if (ids.includes(id)) problems.push(t.duplicate(label, id));
+      else ids.push(id);
+    }
+    return ids;
+  };
+  const listed = site.desktop == null ? known : readIds(site.desktop, 'site.yaml: desktop');
+  // Active, but without an icon. A name may be in both lists, then it is hidden.
+  const iconless = readIds(site.hidden, 'site.yaml: hidden');
+  const wanted = [...new Set([...listed, ...iconless])];
 
   const apps = [];
   let refresh = null;
@@ -236,12 +275,17 @@ export async function loadContent(cfg) {
       const before = problems.length;
       const settings = await readSettings(fields, config.settings, `${label}: settings`, {
         t, problems, warnings, base, icon, image: (name) => imageFile(path.join(id, name)),
+        markdown: (text) => tryMarkdown(text, `${base}/${id}`, base),
       });
       const win = config.window ?? {};
       if (!isMap(win)) problems.push(t.mapping(`${label}: window`));
       else checkKeys(win, ['title', 'width', 'height'], `${label}: window`);
-      const width = number(win.width, module.window?.width ?? 440, 260, 1600, `${label}: window: width`);
-      const height = number(win.height, module.window?.height ?? 330, 160, 1200, `${label}: window: height`);
+      const size = (key) => {
+        const { min, max, default: fallback } = WINDOW_LIMITS[key];
+        return number(win[key], module.window?.[key] ?? fallback, min, max, `${label}: window: ${key}`);
+      };
+      const width = size('width');
+      const height = size('height');
       const name = String(config.label ?? (id === use ? texts.label : null) ?? id);
       const appIcon = (await icon(config.icon, label)) ?? (await icon(module.icon, use)) ?? { text: '▣' };
       if (problems.length > before) continue; // load() can rely on valid settings
@@ -260,6 +304,7 @@ export async function loadContent(cfg) {
         ...(module.window?.x == null ? {} : { x: module.window.x, y: module.window.y }),
         ...(module.subWindow ? { subWindow: module.subWindow } : {}),
         ...(result.link ? { url: result.link } : {}),
+        ...(iconless.includes(id) ? { hidden: true } : {}),
         strings: texts,
         settings: publicSettings(fields, settings),
         data: result.data ?? null,
@@ -278,7 +323,7 @@ export async function loadContent(cfg) {
   apps.sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
 
   const windows = apps.filter((a) => !a.url).map((a) => a.id);
-  const startWindows = site.start_windows == null ? windows.slice(0, 1) : list(site.start_windows, 'site.yaml: start_windows');
+  const startWindows = site.start_windows == null ? windows.filter((id) => !iconless.includes(id)).slice(0, 1) : list(site.start_windows, 'site.yaml: start_windows');
   // A module with a mistake is missing here, that would only be a consequential error.
   if (!problems.length) for (const id of startWindows) if (!windows.includes(id)) problems.push(t.oneOf('site.yaml: start_windows', id, windows));
 

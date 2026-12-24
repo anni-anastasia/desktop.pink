@@ -10,7 +10,7 @@
     "noUnusedParameters": true,
     "skipLibCheck": true,
     "types": ["vite/client"],
-    "paths": { "@kit": ["./src/kit.tsx"] }
+    "paths": { "@kit": ["./src/kit.tsx"], "@admin": ["./admin/ui/kit.tsx"] }
   },
-  "include": ["src", "modules"]
+  "include": ["src", "modules", "admin/ui"]
 }

@@ -21,7 +21,7 @@ export default {
       const date = String(meta.date ?? '');
       if (!ctx.validDate(date)) problems.push(badDate(label));
       if (meta.tags != null && !Array.isArray(meta.tags)) problems.push(list(`${label}: tags`));
-      const html = ctx.markdown(body, folder ? slug : '');
+      const html = ctx.markdown(body, folder ? slug : '', label);
       if (folder) await ctx.publishFolder(folder, slug);
       posts.push({
         slug, title, date, html,

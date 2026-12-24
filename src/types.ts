@@ -10,6 +10,7 @@ export interface AppEntry {
   title: string;
   icon: Icon;
   url?: string; // opens a website instead of a window
+  hidden?: boolean; // active, but without an icon on the desktop and in the start menu
   width: number;
   height: number;
   x?: number;

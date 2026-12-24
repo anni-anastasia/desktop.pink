@@ -1,7 +1,7 @@
 # Modules
 
 Every icon on the desktop is a module. The code is in `modules/<name>/`, the settings of a website are in
-`configs/<name>/`. A new module needs no change anywhere else.
+`configs/<name>/`. A new module needs no change anywhere else, and its settings appear in the admin panel by themselves.
 
 ```
 modules/snake/                      configs/snake/
@@ -9,6 +9,8 @@ modules/snake/                      configs/snake/
 ├── view.tsx     the window         └── …            files the module reads
 ├── tray.tsx     in the taskbar
 ├── style.css    import it in view.tsx
+├── admin.mjs    how the admin panel shows it
+├── admin.tsx    own page in the admin panel
 └── *.test.mjs   found by npm test
 ```
 
@@ -23,7 +25,7 @@ The same for all modules. Every line is optional, but the file must not be empty
 
 ```yaml
 use: text               # module, if the folder has another name
-enabled: true           # false hides the icon
+enabled: true           # false switches it off
 label: About me         # below the icon
 icon: ▣                 # character, brand name or image from configs/icons/
 description: …          # for link previews
@@ -53,8 +55,9 @@ export default {
 ```
 
 **Setting types:** `text`, `number` (`min`, `max`), `bool`, `choice` (`options`), `link`, `icon`, `image` (file
-in the config folder, becomes its address), `date`, `list` (`of`), `map` (`fields`). Options for all:
-`default`, `required`, `private` (never sent to the browser). Mistakes are reported with the exact place.
+in the config folder, becomes its address), `markdown` (becomes safe HTML, show it with `Html`), `date`, `list` (`of`), `map` (`fields`). Options for all:
+`default`, `required`, `private` (never sent to the browser), `label` and `help` (for the [admin panel](#admin-panel)). Mistakes are reported with the exact place.
+Images in a `markdown` setting are only published if `load` calls `ctx.publishFolder('')`.
 Without a value and default, a setting is `null` (`list`: `[]`, `bool`: `false`, `map`: its defaults).
 
 **`load(ctx)` returns**, all optional:
@@ -77,7 +80,7 @@ Without a value and default, a setting is `null` (`list`: `[]`, `bool`: `false`,
 | `readText(rel)` | text of a file in the config folder, or `null` |
 | `listFiles(folder, { types: /\.mp3$/i })` | visible files in all subfolders: `{ rel, file, size, mtime }`. Names with `_` or `.` at the start are left out, other types are mentioned in the log |
 | `readDocs(folder)` | Markdown files with a header, see `modules/blog` |
-| `markdown(text, folder)`, `plainText(html)`, `shorten(text)` | Markdown becomes safe HTML |
+| `markdown(text, folder, label)`, `plainText(html)`, `shorten(text)` | Markdown becomes safe HTML. `label` is the file name for error messages |
 | `markup.esc`, `markup.link(url, text)`, `markup.list([html])` | for `fallback` |
 | `publish(file, to)` | publishes a file as `/<id>/<to>`, returns the address |
 | `publishFolder(folder, to)` | the same for a folder with images and downloads |
@@ -118,6 +121,77 @@ Share its state with the window through a third file in the folder.
 with the name of the module. Windows are 260 pixels wide or more, and phones have no keyboard: everything must
 work by touch. The Content Security Policy forbids inline scripts, `<style>`, `data:` and `blob:` addresses.
 `style={{ … }}` in React is fine.
+
+## Admin panel
+
+Every module has a page in the admin panel. There are three levels, and the first one costs nothing.
+
+**1. Only `module.mjs`.** The panel makes a form from `settings`. Give the fields names, as text or `{ en, de }`:
+
+```js
+settings: {
+  speed: { type: 'number', min: 1, max: 10, default: 5, label: { en: 'Speed', de: 'Tempo' }, help: 'From 1 to 10' },
+}
+```
+
+**2. `admin.mjs`** describes sections, uploads and texts. It runs in Node.js, again after every change in the form, so
+fields can depend on each other. Types and limits stay in `module.mjs`.
+
+```js
+// ctx: id, lang, settings (with defaults, not saved yet), strings, listFiles(folder)
+export default ({ settings }) => ({
+  description: { en: 'Shows your trips.', de: 'Zeigt deine Reisen.' },
+  sections: [{
+    title: { en: 'Map', de: 'Karte' },
+    fields: {
+      'map.enabled': { label: { en: 'Show the map', de: 'Karte zeigen' } },
+      'map.zoom': { widget: 'slider', step: 1, show: settings.map.enabled },
+      'items.*.name': { label: 'Name' },            // field of the entries in a list
+    },
+  }],
+  files: [{ folder: 'files', title: 'Photos', accept: ['.jpg', '.png'], view: 'grid' }],
+  documents: [{ folder: 'trips', title: 'Trips', header: { title: { type: 'text', required: true } } }],
+  texts: [{ file: 'content.md', title: 'Text' }],
+});
+```
+
+| Field | Meaning |
+|---|---|
+| `sections` | `{ title, help, collapsed, fields }` |
+| `files` | a folder for uploads: `{ folder, title, help, accept, folders, view }`, `view` is `'list'` or `'grid'`. `folders: false` forbids folders in it |
+| `documents` | a folder with Markdown files for `ctx.readDocs`: `{ folder, title, header }`. `header` has the types of `settings` |
+| `texts` | single Markdown files: `{ file, title }` |
+
+Options of a field: `label`, `help`, `placeholder`, `show`, `widget`, `options: [{ value, label }]`, `step`, `unit`, `folder`.
+Widgets: `input`, `textarea`, `markdown`, `number`, `slider`, `switch`, `select`, `radio`, `link`, `date`, `icon`, `image`, `file`
+(from `folder`), `color`, `tags`, `list`. Without a widget, the type decides.
+
+- Settings you do not mention appear under "More", so nothing gets lost
+- After a mistake in `admin.mjs` the panel shows the form of level 1 and says what is wrong
+- **The panel can only touch folders and files that are named here**, and pictures next to
+  `config.yaml`. All other uploads need an entry in `files`
+- `accept` helps to choose files, it is not a protection. Check files in `load`
+
+**3. `admin.tsx`** is a page of your own, for example with a map. It replaces the settings, files and texts, while name, icon and
+window stay:
+
+```tsx
+import { type AdminProps, Button, SchemaForm } from '@admin';
+
+export default function Admin({ id, values, page, change, save, saving, dirty }: AdminProps) {
+  return (
+    <>
+      <SchemaForm sections={page.sections} values={values} onChange={change} fileRoot={id} />
+      <Button onClick={save} disabled={!dirty || saving}>Save</Button>
+    </>
+  );
+}
+```
+
+The props also contain `lang`, `api` and `toast`. Import only from `@admin`, `react` and your own folder. `@admin` has the forms, the Markdown editor and the file manager, see
+`admin/ui/kit.tsx`. Name all files that belong to the panel `admin.*`: only these are left out of the image of the public website.
+
+`npm run admin:try` opens the panel with a copy of `configs/`. After a change in `modules/`, build the images again.
 
 ## Connecting an API
 

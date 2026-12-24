@@ -1,0 +1,9 @@
+.icons-back{display:inline-flex;align-items:center;gap:8px;min-height:var(--touch);margin-bottom:8px}
+.icons-head{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.icons-head h2{font:400 18px/1.4 var(--font-display)}
+.icons-glyph{flex:none;width:56px;height:56px;display:grid;place-items:center;overflow:hidden;font-size:28px;line-height:1;color:var(--accent-light);background:var(--panel);border:2px solid;border-color:var(--out)}
+.icons-glyph img{display:block;max-width:100%;max-height:52px}
+.icons-about{margin-bottom:16px}
+/* The bar belongs to the form above it. Texts and files below are saved on their own. */
+.icons-form{margin-bottom:18px}
+.icons-form>.savebar{margin-bottom:0}

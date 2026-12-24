@@ -12,7 +12,8 @@ theme: pink
 # Background: stars, color or image. All options are in the README.
 background: stars
 
-# Icons on the desktop and in the start menu, in this order.
+# Active modules: icons on the desktop and in the start menu, in this order.
+# Remove a line to switch a module off.
 # Every name is a folder next to this file with its own config.yaml.
 desktop:
   - about
@@ -24,7 +25,12 @@ desktop:
   - gallery
   - books
   - snake
+  - terminal
   - github
+
+# Modules that are active, but have no icon. Their address, for example /music, and their
+# taskbar control still work. Example: hidden: [music]
+hidden: []
 
 # Windows that are open at the start. The first one is on top.
 # Phones open only the first one.
