@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError, messageOf, useApi } from './api';
 import { chooseDialog } from './dialog';
 import { applyChanges, changesBetween } from './form/logic.mjs';
@@ -14,12 +14,14 @@ const texts = {
     conflictText: 'This file was changed after you opened it. "Overwrite" writes your changes into the new version. "Load new version" drops your changes.',
     invalid: 'Not saved. Please check the marked fields.',
     unsaved: 'Unsaved changes', save: 'Save', discard: 'Discard', saving: 'Saving …',
+    elsewhere: 'Not saved: the changes are in another part of this page. Please use the button "Save" there.',
   },
   de: {
     conflict: 'An anderer Stelle geändert', overwrite: 'Überschreiben', load: 'Neue Version laden',
     conflictText: 'Diese Datei wurde geändert, nachdem du sie geöffnet hast. „Überschreiben“ schreibt deine Änderungen in die neue Version. „Neue Version laden“ verwirft deine Änderungen.',
     invalid: 'Nicht gespeichert. Bitte prüfe die markierten Felder.',
     unsaved: 'Nicht gespeicherte Änderungen', save: 'Speichern', discard: 'Verwerfen', saving: 'Speichert …',
+    elsewhere: 'Nicht gespeichert: Die Änderungen sind in einem anderen Teil der Seite. Bitte nimm dort den Knopf „Speichern“.',
   },
 };
 
@@ -129,7 +131,7 @@ export function useDraft<T extends { version: string; values: Values }>(path: st
     setAll(data.values);
     setProblems([]);
   };
-  useUnsaved(dirty, save);
+  useUnsaved(dirty, saveHere);
 
   return {
     data: mine ? data : undefined, error: loaded.error, loading: loaded.loading, reload: loaded.reload,
@@ -137,11 +139,31 @@ export function useDraft<T extends { version: string; values: Values }>(path: st
   };
 }
 
-/** The bar with "Save" at the bottom of a page. */
+// A page can have several parts with their own bar. Ctrl/Cmd+S saves the part with the focus, never another one.
+const bars = new Map<HTMLElement, { dirty: boolean; save: () => unknown }>();
+function saveHere() {
+  const focus = document.activeElement;
+  // A part is the element around its bar. Of parts inside each other, the inner one counts.
+  const around = [...bars.keys()].filter((bar) => bar.parentElement!.contains(focus));
+  const inner = around.find((bar) => around.every((other) => other.parentElement!.contains(bar)));
+  const open = [...bars.values()].filter((b) => b.dirty);
+  const own = inner ? bars.get(inner)! : open.length === 1 ? open[0] : undefined;
+  if (own?.dirty) own.save();
+  else if (open.length) toast(texts[getLang()].elsewhere, 'error');
+}
+
+/** The bar with "Save" at the bottom of a page, or of one part of it. It belongs to the element directly around it. */
 export function SaveBar({ dirty, saving, save, discard }: { dirty: boolean; saving: boolean; save: () => unknown; discard?: () => void }) {
   const t = useTexts(texts);
+  const bar = useRef<HTMLDivElement>(null);
+  // Without dependencies: save is a new function each time.
+  useLayoutEffect(() => {
+    const element = bar.current!;
+    bars.set(element, { dirty, save });
+    return () => { bars.delete(element); };
+  });
   return (
-    <div className={`savebar ${dirty ? 'dirty' : ''}`}>
+    <div className={`savebar ${dirty ? 'dirty' : ''}`} ref={bar}>
       <span className="savebar-text" role="status">{saving ? t.saving : dirty ? t.unsaved : ''}</span>
       {discard && dirty && <Button onClick={discard} disabled={saving}>{t.discard}</Button>}
       <Button kind="primary" onClick={save} busy={saving} aria-disabled={!dirty}>{t.save}</Button>
