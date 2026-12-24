@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { createAuth, SCRYPT } from './auth.mjs';
 import { createAuthFile } from './auth-file.mjs';
 import { createHttpServer } from './http.mjs';
@@ -478,4 +479,41 @@ test('A lock that was left behind is removed, one in use is respected', async ()
   assert.equal(done, false);
   await fs.rm(lock);
   await change;
+});
+
+test('Two that wait for the same old lock never move the new one', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'desktop-pink-auth-'));
+  cleanup.push(() => fs.rm(dataDir, { recursive: true, force: true }));
+  await createAuth({ dataDir, scrypt: CHEAP }).init();
+  const lock = path.join(dataDir, 'auth.lock');
+  const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+  await fs.writeFile(lock, 'crashed');
+  // The second one is slow: it has seen the old lock, but moves what is there after the first one got the new lock.
+  const { rename } = fs;
+  let moves = 0;
+  t.mock.method(fs, 'rename', async (from, to) => {
+    if (from !== lock) return rename(from, to);
+    const slow = ++moves > 1;
+    await wait(slow ? 200 : 50);
+    await rename(from, to);
+    if (slow) await wait(400);
+  });
+  await Promise.all([1, 2].map(() => createAuthFile({ dataDir, lockStale: 1000 }).change(async (s) => {
+    s.recovery.push('0'.repeat(64));
+    await wait(300);
+  })));
+  assert.equal(moves, 1);
+  assert.equal((await createAuthFile({ dataDir }).read()).recovery.length, 2);
+  assert.deepEqual(await fs.readdir(dataDir), ['auth.json', 'auth.reserve']);
+});
+
+test('A crash while an old lock is removed does not lock the panel forever', async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'desktop-pink-auth-'));
+  cleanup.push(() => fs.rm(dataDir, { recursive: true, force: true }));
+  await createAuth({ dataDir, scrypt: CHEAP }).init();
+  await fs.writeFile(path.join(dataDir, 'auth.lock'), 'crashed');
+  const claim = `auth.lock.${createHash('sha256').update('crashed').digest('hex').slice(0, 12)}.tmp`;
+  await fs.writeFile(path.join(dataDir, claim), '');
+  await createAuthFile({ dataDir, lockStale: 200 }).change((s) => { s.recovery.push('0'.repeat(64)); });
+  assert.deepEqual(await fs.readdir(dataDir), ['auth.json', 'auth.reserve']);
 });
