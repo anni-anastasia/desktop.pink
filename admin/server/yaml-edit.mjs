@@ -4,6 +4,7 @@
 // something is, and the text is changed there. The result is parsed again and must have exactly the expected values.
 import { isDeepStrictEqual as same } from 'node:util';
 import YAML from 'yaml';
+import { HEADER_LIMITS } from '../../generator/modules.mjs';
 import { ApiError } from './errors.mjs';
 
 const MAX_DEPTH = 50;
@@ -77,14 +78,14 @@ export function applyChanges(before, changes) {
 
 /* ---------- Reading ---------- */
 
-function read(text, lineOffset = 0) {
+function read(text, lineOffset = 0, options = {}) {
   const fail = (line, message) => new ApiError(422, 'yaml', message, { line: line + lineOffset });
   const doc = YAML.parseDocument(text, { keepSourceTokens: true, logLevel: 'error' });
   const [error] = doc.errors;
   if (error) throw fail(error.linePos?.[0].line ?? 1, error.message.split('\n')[0].replace(/ at line \d+, column \d+:?$/, ''));
   let values;
   try {
-    values = plain(doc.toJS());
+    values = plain(doc.toJS(options));
   } catch (e) { // too many aliases
     throw fail(1, e.message);
   }
@@ -490,11 +491,16 @@ export function editYamlText(raw, changes, { lineOffset = 0 } = {}) {
 // Like readDocs() of the generator, but an empty header counts too.
 const HEADER = /^---\r?\n(?:([\s\S]*?)\r?\n)??---[ \t]*(?:\r?\n|$)/;
 
+function readHeader(text) {
+  if (text.length > HEADER_LIMITS.size) throw new ApiError(422, 'yaml', 'The header is too long', { line: 1 });
+  return read(text, 1, { maxAliasCount: HEADER_LIMITS.aliases }).values;
+}
+
 // { header: values or null, body }
 export function readMarkdown(raw) {
   const text = raw.startsWith(BOM) ? raw.slice(1) : raw;
   const m = HEADER.exec(text);
-  return m ? { header: read(m[1] ?? '', 1).values, body: text.slice(m[0].length) } : { header: null, body: text };
+  return m ? { header: readHeader(m[1] ?? ''), body: text.slice(m[0].length) } : { header: null, body: text };
 }
 
 // Changes the header and, if it is given, the text below. Returns { text, values }.
@@ -508,6 +514,7 @@ export function editMarkdown(raw, changes, body) {
   }
   const oldBody = m ? text.slice(m[0].length) : text;
   let head = m?.[0] ?? '';
+  if (m) readHeader(m[1] ?? ''); // the limits
   const edited = editYamlText(m?.[1] ?? '', changes, { lineOffset: 1 });
   if (edited.text !== (m?.[1] ?? '')) {
     const inner = edited.text.replace(/\r?\n$/, '');

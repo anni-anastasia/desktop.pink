@@ -3,6 +3,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { ApiError } from './errors.mjs';
+
+// Space that is given back when the disk is full, so that the owner can still log in.
+const RESERVE = 1024 * 1024;
+const RETAKE = 10 * 60_000;
+const isFull = (e) => e.code === 'ENOSPC' || e.code === 'EDQUOT';
 
 const isMap = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isHex = (v, bytes) => typeof v === 'string' && v.length === bytes * 2 && /^[0-9a-f]+$/.test(v);
@@ -13,16 +19,19 @@ function valid(s) {
   if (!isMap(s) || s.version !== 1 || !isMap(s.password) || typeof s.mustChange !== 'boolean') return false;
   const { salt, hash, N, r, p } = s.password;
   return isHex(salt, 16) && isHex(hash, 32) && isHex(s.deviceKey, 32)
+    && (s.printed === null || isHex(s.printed, 32))
     && isCount(N, 2 ** 20) && N > 1 && Number.isInteger(Math.log2(N)) && isCount(r, 32) && r > 0 && isCount(p, 16) && p > 0
     && (s.totp === null || (isMap(s.totp) && /^[A-Z2-7]{32}$/.test(s.totp.secret) && isCount(s.totp.step)))
     && Array.isArray(s.recovery) && s.recovery.every((h) => isHex(h, 32))
     && Array.isArray(s.sessions)
-    && s.sessions.every((x) => isMap(x) && isHex(x.id, 16) && isHex(x.hash, 32) && isCount(x.created) && isCount(x.used));
+    && s.sessions.every((x) => isMap(x) && isHex(x.id, 16) && isHex(x.hash, 32) && isHex(x.key, 32) && isCount(x.created) && isCount(x.used));
 }
 
-export function createAuthFile({ dataDir, lockStale = 10_000 }) {
+export function createAuthFile({ dataDir, lockStale = 10_000, open = fs.open }) {
   const file = path.join(dataDir, 'auth.json');
   const lock = path.join(dataDir, 'auth.lock');
+  const reserve = path.join(dataDir, 'auth.reserve');
+  let released = null; // when the reserve was given back
   let queue = Promise.resolve();
 
   // null: there is no file. Everything that is not completely right is an error, never a new start.
@@ -47,7 +56,7 @@ export function createAuthFile({ dataDir, lockStale = 10_000 }) {
   async function write(state, stillLocked) {
     const tmp = `${file}.${randomBytes(6).toString('hex')}.tmp`;
     try {
-      const handle = await fs.open(tmp, 'wx', 0o600);
+      const handle = await open(tmp, 'wx', 0o600);
       try {
         await handle.writeFile(JSON.stringify(state, null, 2));
         await handle.sync();
@@ -78,7 +87,7 @@ export function createAuthFile({ dataDir, lockStale = 10_000 }) {
     let since = 0;
     for (;;) {
       try {
-        const handle = await fs.open(lock, 'wx', 0o600);
+        const handle = await open(lock, 'wx', 0o600);
         try {
           await handle.writeFile(token);
           return token;
@@ -89,7 +98,7 @@ export function createAuthFile({ dataDir, lockStale = 10_000 }) {
           await handle.close();
         }
       } catch (e) {
-        if (e.code !== 'EEXIST') throw new Error(`Cannot write to ${dataDir}: ${e.code}`);
+        if (e.code !== 'EEXIST') throw Object.assign(new Error(`Cannot write to ${dataDir}: ${e.code}`), { code: e.code });
       }
       const other = await holder();
       if (other === null) continue;
@@ -125,8 +134,37 @@ export function createAuthFile({ dataDir, lockStale = 10_000 }) {
     }
   }
 
+  async function takeReserve() {
+    if ((await fs.stat(reserve).catch(() => null))?.size === RESERVE) return;
+    try {
+      // Random, because some file systems do not store zeros.
+      await fs.writeFile(reserve, randomBytes(RESERVE), { mode: 0o600 });
+      released = null;
+    } catch {
+      await fs.rm(reserve, { force: true }).catch(() => {});
+      released = performance.now();
+    }
+  }
+
+  async function withSpace(work) {
+    try {
+      const result = await locked(work);
+      if (released !== null && performance.now() - released > RETAKE) await takeReserve();
+      return result;
+    } catch (e) {
+      if (!isFull(e)) throw e;
+    }
+    await fs.rm(reserve, { force: true });
+    released = performance.now();
+    try {
+      return await locked(work);
+    } catch (e) {
+      throw isFull(e) ? new ApiError(507, 'no_space', 'The disk is full') : e;
+    }
+  }
+
   function inOrder(work) {
-    const run = queue.then(() => locked(work));
+    const run = queue.then(() => withSpace(work));
     queue = run.catch(() => {});
     return run;
   }
@@ -151,9 +189,10 @@ export function createAuthFile({ dataDir, lockStale = 10_000 }) {
       for (const f of await fs.readdir(dataDir)) {
         if (/^auth\.(json|lock)\.[0-9a-f]{12}\.tmp$/.test(f)) await fs.rm(path.join(dataDir, f), { force: true });
       }
-      if (await read()) return false;
-      await write(await make(), mine);
-      return true;
+      const fresh = !await read();
+      if (fresh) await write(await make(), mine);
+      await takeReserve();
+      return fresh;
     }),
     replace: (state) => inOrder((mine) => write(state, mine)),
   };

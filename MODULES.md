@@ -80,7 +80,7 @@ Without a value and default, a setting is `null` (`list`: `[]`, `bool`: `false`,
 | `readText(rel)` | text of a file in the config folder, or `null` |
 | `listFiles(folder, { types: /\.mp3$/i })` | visible files in all subfolders: `{ rel, file, size, mtime }`. Names with `_` or `.` at the start are left out, other types are mentioned in the log |
 | `readDocs(folder)` | Markdown files with a header, see `modules/blog` |
-| `markdown(text, folder)`, `plainText(html)`, `shorten(text)` | Markdown becomes safe HTML |
+| `markdown(text, folder, label)`, `plainText(html)`, `shorten(text)` | Markdown becomes safe HTML. `label` is the file name for error messages |
 | `markup.esc`, `markup.link(url, text)`, `markup.list([html])` | for `fallback` |
 | `publish(file, to)` | publishes a file as `/<id>/<to>`, returns the address |
 | `publishFolder(folder, to)` | the same for a folder with images and downloads |

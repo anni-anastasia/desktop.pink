@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { renderMarkdown, plainText, resolvePath } from './markdown.mjs';
+import { MarkdownError, renderMarkdown, plainText, resolvePath } from './markdown.mjs';
 import * as markup from './markup.mjs';
 import { isMap, isText, safeUrl, validDate } from './settings.mjs';
 
@@ -47,6 +47,19 @@ export const shorten = (text) => (text.length > 180 ? `${text.slice(0, 177).trim
 
 export const segment = (p) => p.split('/').map(encodeURIComponent).join('/');
 
+// Checking the names in a header takes longer the more there are, so a huge one would block everything for minutes.
+export const HEADER_LIMITS = { size: 64 * 1024, aliases: 20 };
+
+// null if the text cannot be converted.
+export function tryMarkdown(...args) {
+  try {
+    return renderMarkdown(...args);
+  } catch (e) {
+    if (e instanceof MarkdownError) return null;
+    throw e;
+  }
+}
+
 // Everything a module may use in load(ctx). MODULES.md describes it for authors.
 export function createContext({ id, dir, module, settings, strings, core }) {
   const { t, problems, warnings, base, lang, site, cache, secrets, media, files, parseYaml } = core;
@@ -70,7 +83,12 @@ export function createContext({ id, dir, module, settings, strings, core }) {
     url: (rel = '') => `${base}/${id}${rel ? `/${segment(rel)}` : ''}`,
     error: (m) => { problems.push(`${id}: ${say(m)}`); },
     warn: (m) => { warnings.push(`${id}: ${say(m)}`); },
-    markdown: (text, folder = '') => renderMarkdown(text, ctx.url(folder), base),
+    // "label" is the name of the file for messages.
+    markdown(text, folder = '', label = id) {
+      const html = tryMarkdown(text, ctx.url(folder), base);
+      if (html === null) problems.push(t.markdown(label));
+      return html ?? '';
+    },
     plainText, shorten, safeUrl: (v) => safeUrl(v, base), validDate,
     resolveLink: (src, folder = '') => resolvePath(src, ctx.url(folder), base),
 
@@ -163,7 +181,11 @@ export function createContext({ id, dir, module, settings, strings, core }) {
           problems.push(t.frontMatter(label));
           continue;
         }
-        const meta = parseYaml(m[1], label, 1);
+        if (m[1].length > HEADER_LIMITS.size) {
+          problems.push(t.headerSize(label));
+          continue;
+        }
+        const meta = parseYaml(m[1], label, 1, { maxAliasCount: HEADER_LIMITS.aliases });
         if (meta === undefined) continue;
         if (!isMap(meta)) {
           problems.push(t.mapping(label));

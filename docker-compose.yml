@@ -57,6 +57,8 @@ services:
     networks:
       - admin
     read_only: true
+    # So that the panel can never take the memory of the website and of other services.
+    mem_limit: "${ADMIN_MEMORY:-1g}"
     # Small on purpose, uploads are written directly to configs/.
     tmpfs:
       - /tmp

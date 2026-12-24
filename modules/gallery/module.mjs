@@ -2,6 +2,9 @@
 const VERSION = 1; // Increase it after changes to the conversion, so that cached files are created again.
 const THUMB = { width: 320, height: 240 };
 const PARALLEL = 4;
+// Every pixel needs 3 to 4 bytes of memory, no matter how small the file is. Phones make photos with 108 million.
+const MAX_PIXELS = 110e6;
+const MANY_PIXELS = 30e6;
 
 const IMAGE = /\.(jpe?g|png|webp|gif|avif)$/i;
 const HEIC = /\.hei[cf]$/i;
@@ -13,12 +16,21 @@ const caption = (rel) => fileName(rel).replace(IMAGE, '');
 
 // sharp leaves out all metadata (camera, GPS position) unless it is told to keep it. Never add keepMetadata() here.
 async function convert(sharp, file, to, { quality, ...resize }, animated = false) {
-  if (animated) {
-    // Frames cannot be rotated. Animations with an orientation are very rare and become a still picture.
-    const { pages = 1, orientation = 1 } = await sharp(file).metadata();
-    animated = pages > 1 && orientation === 1;
-  }
-  await sharp(file, { animated, failOn: 'error' }).autoOrient().resize({ withoutEnlargement: true, ...resize }).webp({ quality }).toFile(to);
+  const { width, height, pages = 1, orientation = 1 } = await sharp(file).metadata();
+  // Frames cannot be rotated. Animations with an orientation are very rare and become a still picture.
+  animated &&= pages > 1 && orientation === 1;
+  // For animations, sharp counts the pixels of all frames. Its own limit (268 million) stays for them.
+  const options = { animated, failOn: 'error', ...(animated ? {} : { limitInputPixels: MAX_PIXELS }) };
+  const run = () => sharp(file, options).autoOrient().resize({ withoutEnlargement: true, ...resize }).webp({ quality }).toFile(to);
+  await (width * height * (animated ? pages : 1) > MANY_PIXELS ? alone(run) : run());
+}
+
+// Large pictures wait for each other.
+let last = Promise.resolve();
+function alone(run) {
+  const result = last.then(run);
+  last = result.catch(() => {});
+  return result;
 }
 
 export default {

@@ -5,7 +5,7 @@ export type Path = (string | number)[];
 export interface Change { path: Path; value: unknown }
 export interface Problem { path: Path; message: string }
 
-export interface Session { state: 'login' | 'change-password' | 'ok'; secure: boolean; twoFactor?: boolean }
+export interface Session { state: 'login' | 'change-password' | 'ok'; secure: boolean; twoFactor?: boolean; key?: string }
 
 export interface Status {
   state: 'building' | 'ok' | 'error' | 'unknown';

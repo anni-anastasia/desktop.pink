@@ -166,6 +166,24 @@ test('scripts are removed, embedded JSON stays intact', async () => {
   assert.match((await s.boot('blog/x/index.html')).page.data.html, /<code>/);
 });
 
+test('addresses, headers and texts that would stop the build name their file', async () => {
+  for (const url of ['https://a:99999', 'https://[', 'https://a%']) {
+    const s = await setup({ 'content/site.yaml': `title: T\nurl: "${url}"\n` });
+    await assert.rejects(s.run(), (e) => /"url" must look like/.test(e.problems[0]), url);
+  }
+  const many = Array.from({ length: 30_000 }, (_, i) => `k${i}: 1`).join('\n');
+  const s = await setup({
+    'content/blog/posts/deep.md': doc('title: X\ndate: 2026-02-01', '> '.repeat(5000)),
+    'content/blog/posts/long.md': doc(`title: X\ndate: 2026-02-01\n${many}`),
+    'content/blog/posts/alias.md': doc(`title: X\ndate: 2026-02-01\na: &a [x]\nb: [${Array(50).fill('*a').join(', ')}]`),
+    'content/about/content.md': '> '.repeat(5000),
+  });
+  await assert.rejects(s.run(), (e) => {
+    for (const part of [/deep\.md: this Markdown/, /long\.md: the header is too long/, /alias\.md, line/, /^about\/content\.md: this Markdown/]) assert.ok(e.problems.some((p) => part.test(p)), String(part));
+    return e.problems.length === 4;
+  });
+});
+
 test('invalid links, dates, names and windows are reported together', async () => {
   const s = await setup({
     'content/site.yaml': `${SITE}desktop: [about, socials, blog, nope]\n`,

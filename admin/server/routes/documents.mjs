@@ -1,8 +1,7 @@
 // Texts in Markdown: posts with a header, single files like content.md, and the preview.
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { renderMarkdown } from '../../../generator/markdown.mjs';
-import { SLUG } from '../../../generator/modules.mjs';
+import { SLUG, tryMarkdown } from '../../../generator/modules.mjs';
 import { isMap, isText, safeUrl, validDate } from '../../../generator/settings.mjs';
 import { ApiError } from '../errors.mjs';
 import { describeIcon } from '../modules/describe.mjs';
@@ -79,10 +78,15 @@ const unescape = (s) => s.replace(/&(amp|quot|lt|gt|#39);/g, (_, n) => ({ amp: '
 
 // The same HTML as on the website, but relative addresses lead to the files in configs/.
 export function renderPreview(text, id = '', folder = '') {
-  if (!id) return renderMarkdown(text);
+  const render = (...args) => {
+    const html = tryMarkdown(text, ...args);
+    if (html === null) throw new ApiError(422, 'markdown', 'This text cannot be converted');
+    return html;
+  };
+  if (!id) return render();
   // Nobody can write this name into the text to get an address changed.
   const mark = randomBytes(12).toString('hex');
-  const html = renderMarkdown(text, `/${mark}/x`, `/${mark}/root`);
+  const html = render(`/${mark}/x`, `/${mark}/root`);
   return html.replaceAll(`/${mark}/root`, '').replace(new RegExp(`"/${mark}/x/([^"]*)"`, 'g'), (_, found) => {
     let name = unescape(found).replace(/[?#].*$/s, '');
     try {

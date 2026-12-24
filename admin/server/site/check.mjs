@@ -1,6 +1,6 @@
 // Checks values of site.yaml before they are saved. Limits, names and messages all come from the generator.
 // check.test.mjs compares the result with a real build.
-import { BACKGROUND_LIMITS, BACKGROUND_TYPES, findImage, SITE_KEYS, SITE_URL } from '../../../generator/content.mjs';
+import { BACKGROUND_LIMITS, BACKGROUND_TYPES, findImage, isSiteUrl, SITE_KEYS } from '../../../generator/content.mjs';
 import { messages } from '../../../generator/messages.mjs';
 import { isMap, isText } from '../../../generator/settings.mjs';
 import { loadTheme, PRESETS } from '../../../generator/theme.mjs';
@@ -53,7 +53,7 @@ export async function checkSite(values, { keys, icons, contentDir, blocklistExis
   if (keys.has('title') && !isText(values.title)) add(['title'], t.required('site.yaml', 'title'));
   if (keys.has('url')) {
     if (!isText(values.url)) add(['url'], t.required('site.yaml', 'url'));
-    else if (!SITE_URL.test(values.url)) add(['url'], t.siteUrl);
+    else if (!isSiteUrl(values.url)) add(['url'], t.siteUrl);
   }
   for (const key of ['lang', 'description']) if (isSet(key) && !isScalar(values[key])) add([key], t.text(key));
 

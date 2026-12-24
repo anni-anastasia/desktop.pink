@@ -17,6 +17,10 @@ const TYPES = {
 const DEFAULTS = {
   body: 5 * 1024 * 1024,
   bodyTime: 120_000, // for a whole JSON body
+  // Without a login. Otherwise anybody could fill the memory.
+  publicBody: 8 * 1024,
+  publicBodyTime: 10_000,
+  connections: 1000,
   linger: 30_000, // how long the rest of a rejected body is read
   headers: 30_000,
   idle: 10 * 60_000, // without a single byte in any direction
@@ -89,7 +93,8 @@ function findRoute(table, method, parts) {
   return { route: hit.route, params: Object.fromEntries(names.map(([p, v]) => [p.slice(1), v])) };
 }
 
-// Cookies are shared between the ports of a host and SameSite ignores ports, so only this check stops other services.
+// Cookies are shared between the ports of a host and SameSite ignores ports, so this check stops pages of other services.
+// Their servers can invent an origin, against them there is the key of the session, see auth.mjs.
 function checkOrigin(req) {
   const [, scheme, host] = /^(https?):\/\/([^/]+)$/i.exec(req.headers.origin ?? '') ?? [];
   const same = host !== undefined && host.toLowerCase() === req.headers.host.toLowerCase();
@@ -191,7 +196,7 @@ export function createHttpServer({ config, routes, auth, log, limits: own }) {
     const { route, params } = findRoute(table, req.method, parts);
     let session = null;
     if (!route.public) {
-      session = await auth.session(req);
+      session = await auth.session(req, { cookieOnly: route.cookieOnly === true && safeMethod(req.method) });
       if (!session) throw new ApiError(401, 'login', 'Log in first');
       if (session.state === 'change-password' && !['/api/password', '/api/logout'].includes(route.path)) {
         throw new ApiError(403, 'change_password', 'Choose your own password first');
@@ -200,7 +205,7 @@ export function createHttpServer({ config, routes, auth, log, limits: own }) {
     let body;
     if (route.raw) {
       if (req.waits) res.writeContinue();
-    } else if (!safeMethod(req.method)) body = await readJson(req, res, limits);
+    } else if (!safeMethod(req.method)) body = await readJson(req, res, route.public ? { body: limits.publicBody, bodyTime: limits.publicBodyTime } : limits);
     const lang = req.headers['x-lang'] === 'de' ? 'de' : 'en';
     const result = await route.handler({ req, res, params, query, body, lang, session });
     if (result === res) return;
@@ -312,6 +317,7 @@ export function createHttpServer({ config, routes, auth, log, limits: own }) {
     requireHostHeader: false, // handle() does it, with all headers in the answer
   }, handle);
   server.setTimeout(limits.idle);
+  server.maxConnections = limits.connections;
 
   server.on('checkContinue', (req, res) => {
     req.waits = true;

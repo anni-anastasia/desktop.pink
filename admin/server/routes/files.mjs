@@ -17,6 +17,8 @@ const PROTECTED = { 'Content-Security-Policy': "sandbox; default-src 'none'", 'X
 const RASTER = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'];
 const MAX_RASTER = 60 * 1024 * 1024;
 const MAX_THUMBS = 500;
+// A photo of a phone can have 108 million. A small file can have far more, and each of them needs 3 to 4 bytes of memory.
+const MAX_PIXELS = 110e6;
 
 export function disposition(kind, name) {
   const ascii = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w .()-]/g, '_');
@@ -107,7 +109,11 @@ export default (deps) => {
       // One after the other, large photos need a lot of memory.
       const made = making.then(async () => {
         const { default: sharp } = await import('sharp');
-        return sharp(Buffer.concat(await file.stream().toArray())).rotate().resize(320, 320, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
+        const bytes = Buffer.concat(await file.stream().toArray());
+        // Reads only the start of the file, so this needs no limit.
+        const { width, height } = await sharp(bytes, { limitInputPixels: false }).metadata();
+        if (width * height > MAX_PIXELS) return 'too large';
+        return sharp(bytes, { limitInputPixels: MAX_PIXELS }).rotate().resize(320, 320, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 70 }).toBuffer();
       }).catch(() => null);
       making = made;
       thumbs.set(key, made);
@@ -115,6 +121,8 @@ export default (deps) => {
     }
     const image = await thumbs.get(key);
     if (!image) return download(ctx);
+    // The browser would have the same problem with the original.
+    if (image === 'too large') throw new ApiError(413, 'too_large', 'This image has too many pixels');
     ctx.res.writeHead(200, { ...PROTECTED, 'Content-Type': 'image/webp', 'Content-Length': image.length }).end(ctx.req.method === 'HEAD' ? undefined : image);
     return ctx.res;
   }
@@ -158,8 +166,8 @@ export default (deps) => {
         };
       },
     },
-    { method: 'GET', path: '/api/file', handler: download },
-    { method: 'GET', path: '/api/thumb', handler: thumb },
+    { method: 'GET', path: '/api/file', cookieOnly: true, handler: download },
+    { method: 'GET', path: '/api/thumb', cookieOnly: true, handler: thumb },
     { method: 'PUT', path: '/api/file', raw: true, handler: upload },
     {
       method: 'POST',

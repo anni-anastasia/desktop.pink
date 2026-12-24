@@ -163,6 +163,15 @@ test('Markdown headers', () => {
   assert.equal(editMarkdown('---\n---\nHi', [set('a', 1)]).text, '---\na: 1\n---\nHi');
   assert.throws(() => editMarkdown('---\ntitle: x\n', [set('title', 'y')]), { code: 'yaml' });
   assert.throws(() => readMarkdown('---\na: 1\na: 2\n---\n'), (e) => e.details.line === 3);
+
+  const long = `---\n${Array.from({ length: 30_000 }, (_, i) => `k${i}: 1`).join('\n')}\n---\n`;
+  const aliases = `---\na: &a [x]\nb: [${Array(50).fill('*a').join(', ')}]\n---\n`;
+  for (const text of [long, aliases]) {
+    const start = performance.now();
+    assert.throws(() => readMarkdown(text), { code: 'yaml' });
+    assert.throws(() => editMarkdown(text, [set('title', 'x')]), { code: 'yaml' });
+    assert.ok(performance.now() - start < 1000);
+  }
 });
 
 test('random changes always give exactly the expected values', () => {

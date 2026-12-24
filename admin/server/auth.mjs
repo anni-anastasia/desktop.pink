@@ -18,6 +18,7 @@ const IDLE = 12 * 60 * MINUTE;
 const MAX_AGE = 7 * DAY;
 const TOUCH = 5 * MINUTE;
 const SETUP = 10 * MINUTE;
+const KEY_HEADER = 'x-session-key';
 const MAX_SESSIONS = 20;
 const MIN_LENGTH = 12;
 const MAX_LENGTH = 1024;
@@ -63,10 +64,11 @@ const verifyPassword = async (record, password) => equal(await derive(password, 
 
 /* ---------- Small helpers ---------- */
 
-// Another service on the same host can set a cookie with the same name, so there can be several.
+// Another service on the same host can set cookies with the same name. All of them are checked, otherwise a few
+// invented ones would keep the owner out. The size of the headers is limited.
 function cookies(req, name) {
   return (req.headers.cookie ?? '').split(';').map((c) => c.trim())
-    .filter((c) => c.startsWith(`${name}=`)).map((c) => c.slice(name.length + 1)).filter(Boolean).slice(0, 5);
+    .filter((c) => c.startsWith(`${name}=`)).map((c) => c.slice(name.length + 1)).filter(Boolean);
 }
 
 const cookie = (req, name, value, seconds, path = '/') =>
@@ -98,9 +100,9 @@ function useCode(state, code, time) {
 
 /* ---------- Auth ---------- */
 
-// "scrypt" and "lockStale" are only there for tests.
-export function createAuth({ dataDir, trustProxy = false, log = () => {}, now = Date.now, scrypt: params = SCRYPT, lockStale }) {
-  const file = createAuthFile({ dataDir, lockStale });
+// "scrypt", "lockStale" and "open" are only there for tests.
+export function createAuth({ dataDir, trustProxy = false, log = () => {}, now = Date.now, scrypt: params = SCRYPT, lockStale, open }) {
+  const file = createAuthFile({ dataDir, lockStale, open });
   const single = createLimiter({ free: 5, max: 15 * MINUTE, decay: 15 * MINUTE });
   const together = createLimiter({ free: 20, max: 30_000, decay: MINUTE });
   const setups = new Map(); // id of the session → secret that is not active yet
@@ -111,6 +113,7 @@ export function createAuth({ dataDir, trustProxy = false, log = () => {}, now = 
     password: await hashPassword(password, params),
     mustChange: true,
     deviceKey: randomBytes(32).toString('hex'),
+    printed: sha256(password),
     totp: null,
     recovery: [],
     sessions: [],
@@ -131,19 +134,22 @@ export function createAuth({ dataDir, trustProxy = false, log = () => {}, now = 
 
   const alive = (s) => now() - s.used < IDLE && now() - s.created < MAX_AGE;
 
-  function find(state, req) {
+  // Browsers send cookies to every port of a host, so another service there gets to know them. The key does not leave the
+  // storage of the panel's own address. Only images and media work without it, because they cannot send a header.
+  function find(state, req, { cookieOnly = false } = {}) {
+    const key = sha256(req.headers[KEY_HEADER] ?? '');
     for (const token of cookies(req, COOKIE)) {
       const hash = sha256(token);
-      const s = state.sessions.find((x) => equal(x.hash, hash) && alive(x));
+      const s = state.sessions.find((x) => equal(x.hash, hash) && alive(x) && (cookieOnly || equal(x.key, key)));
       if (s) return s;
     }
     return null;
   }
 
-  async function session(req) {
+  async function session(req, options) {
     if (!cookies(req, COOKIE).length) return null;
     const state = await file.read();
-    const s = find(state, req);
+    const s = find(state, req, options);
     if (!s) return null;
     if (now() - s.used > TOUCH && !touching.has(s.id)) {
       touching.add(s.id);
@@ -170,16 +176,20 @@ export function createAuth({ dataDir, trustProxy = false, log = () => {}, now = 
 
   const endOthers = (state, ctx) => { state.sessions = [own(state, ctx)]; };
 
-  // Gives the session a new token. The id stays, because the limits for guessing belong to it.
+  // Gives the session a new token and key. The id stays, because the limits for guessing belong to it.
   function issue(state, id) {
     const token = randomBytes(32).toString('base64url');
+    const key = randomBytes(32).toString('base64url');
     const others = state.sessions.filter((s) => s.id !== id && alive(s)).sort((a, b) => b.used - a.used);
-    state.sessions = [{ id, hash: sha256(token), created: now(), used: now() }, ...others.slice(0, MAX_SESSIONS - 1)];
-    return token;
+    state.sessions = [{ id, hash: sha256(token), key: sha256(key), created: now(), used: now() }, ...others.slice(0, MAX_SESSIONS - 1)];
+    return { token, key };
   }
 
-  function answer(ctx, state) {
-    return { state: state.mustChange ? 'change-password' : 'ok', secure: isSecure(ctx.req), twoFactor: state.totp !== null };
+  function answer(ctx, state, key) {
+    return {
+      key,
+      state: state.mustChange ? 'change-password' : 'ok', secure: isSecure(ctx.req), twoFactor: state.totp !== null,
+    };
   }
 
   function sendCookies(ctx, token, deviceKey) {
@@ -224,7 +234,10 @@ export function createAuth({ dataDir, trustProxy = false, log = () => {}, now = 
     };
   }
 
-  function attemptLogin(state, req) {
+  // The printed password is random and far too long for guessing, so it needs no limit. That way the owner always gets in
+  // with "reset-password", no matter how many others are trying at the same time.
+  function attemptLogin(state, req, password) {
+    if (state.printed && equal(sha256(password), state.printed)) return { refund() {}, clear() {} };
     const device = knownDevice(state, req);
     return device ? attempt(`device ${device}`, false) : attempt(`address ${networkOf(addressOf(req, trustProxy))}`, true);
   }
@@ -262,14 +275,14 @@ export function createAuth({ dataDir, trustProxy = false, log = () => {}, now = 
     const password = text(ctx.body, 'password');
     const code = text(ctx.body, 'code', true);
     const state = await file.read();
-    const tries = attemptLogin(state, req);
+    const tries = attemptLogin(state, req, password);
     const from = addressOf(req, trustProxy);
     const fail = (reason, message) => {
       log(`Login failed from ${from}: ${message.toLowerCase()}`);
       return new ApiError(401, reason, message);
     };
     if (!await verifyPassword(state.password, password)) throw fail('wrong_password', 'Wrong password');
-    const { token, fresh } = await file.change((s) => {
+    const { token, key, fresh } = await file.change((s) => {
       // The password can have changed while the old one was checked.
       if (!samePassword(state, s)) throw fail('wrong_password', 'Wrong password');
       if (s.totp && !code) {
@@ -277,14 +290,14 @@ export function createAuth({ dataDir, trustProxy = false, log = () => {}, now = 
         throw new ApiError(401, 'code_required', 'A code is required');
       }
       if (s.totp && !useCode(s, code, now())) throw fail('wrong_code', 'Wrong code');
-      const old = find(s, req);
+      const old = find(s, req, { cookieOnly: true });
       if (old) s.sessions = s.sessions.filter((x) => x !== old);
-      return { token: issue(s, randomBytes(16).toString('hex')), fresh: s };
+      return { ...issue(s, randomBytes(16).toString('hex')), fresh: s };
     });
     tries.clear();
     log(`Login from ${from}`);
     sendCookies(ctx, token, fresh.deviceKey);
-    return answer(ctx, fresh);
+    return answer(ctx, fresh, key);
   }
 
   async function changePassword(ctx) {
@@ -297,21 +310,22 @@ export function createAuth({ dataDir, trustProxy = false, log = () => {}, now = 
     const tries = attemptInside(ctx);
     if (!await verifyPassword(state.password, current)) throw new ApiError(403, 'wrong_password', 'Wrong password');
     const password = await hashPassword(next, params);
-    const { token, fresh } = await file.change((s) => {
+    const { token, key, fresh } = await file.change((s) => {
       const { id } = own(s, ctx);
       if (!samePassword(state, s)) throw new ApiError(403, 'wrong_password', 'Wrong password');
       s.password = password;
       s.mustChange = false;
+      s.printed = null;
       s.deviceKey = randomBytes(32).toString('hex');
       s.sessions = [];
-      return { token: issue(s, id), fresh: s };
+      return { ...issue(s, id), fresh: s };
     });
     // Not clear(): with 2FA, this would allow new guesses for the code.
     tries.refund();
     setups.delete(ctx.session.id);
     log('The password was changed, other sessions have ended');
     sendCookies(ctx, token, fresh.deviceKey);
-    return answer(ctx, fresh);
+    return answer(ctx, fresh, key);
   }
 
   async function setup(ctx) {

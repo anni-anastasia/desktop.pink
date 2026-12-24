@@ -127,7 +127,7 @@ test('site: the check agrees with the generator', async (t) => {
   const s = await setup(t);
   await s.write('bg.png', PNG);
   const values = {
-    title: ['x', 5, '', ' ', null, ['a'], {}], url: ['https://a.example/b', 'http://a', 'ftp://a', 'https://a.example/?x', 5, null],
+    title: ['x', 5, '', ' ', null, ['a'], {}], url: ['https://a.example/b', 'http://a', 'https://a:99999', 'https://[', 'https://a%', 'ftp://a', 'https://a.example/?x', 5, null],
     theme: ['amber', 'blue', {}, { preset: 'mint' }, { preset: 'x' }, { accent: '#12' }, { accent: '#123' }, { star_1: 5 }, { nope: 1 }, [], 7, null],
     background: ['stars', 'color', 'image', 'x', {}, { density: 4 }, { density: 4.1 }, { density: '1' }, { speed: -1 }, { pixel_size: 1 }, { pixel_size: 2 },
       { type: 'color', density: 99 }, { type: 'image', image: 'bg.png' }, { type: 'image', image: 'bg.png', tile: 1 }, { type: 'image', image: 'no.png' }, { type: 'image', image: 'site.yaml' }, { tile: 'x' }, { nope: 1 }, [], 5, null],

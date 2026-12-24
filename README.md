@@ -211,6 +211,10 @@ proxy is supported. It has to pass on the `Host` header unchanged and set `X-For
 does that by itself, and it must also allow large uploads (for Nginx: `client_max_body_size`). Make the port
 reachable only from the proxy, as described in [Going online](#going-online), and switch on 2FA.
 
+Use a name on which no other service runs. Browsers send cookies to every port of a name, so another service there would
+receive the login cookie of the panel. That cookie alone cannot change anything or read settings, but it is enough to read
+your uploaded files and blog posts, also drafts.
+
 ### Options of the panel
 
 Write them into `.env` next to `docker-compose.yml`, then run `docker compose up -d`.
@@ -220,6 +224,7 @@ Write them into `.env` next to `docker-compose.yml`, then run `docker compose up
 | `ADMIN` | `1` | `0` switches the panel off |
 | `ADMIN_PORT` | `8081` | port of the panel |
 | `ADMIN_USER` | `1000:1000` | owner of `configs/` and `admin-data/` on Linux: the numbers from `id -u` and `id -g` |
+| `ADMIN_MEMORY` | `1g` | most memory the panel may use |
 | `MAX_UPLOAD_MB` | `2048` | largest file for an upload |
 | `TRUST_PROXY` | `false` | `true` behind exactly one reverse proxy. Never without one, otherwise the limit for failed logins can be avoided |
 
@@ -814,7 +819,8 @@ The most common mistake is one space too many or too few:
 | `port is already allocated` | Choose another port, see [Quick start](#quick-start) |
 | The panel cannot save, or its container stops with a message about rights | On Linux, `ADMIN_USER` must be the owner of `configs/` and `admin-data/`, see [Options of the panel](#options-of-the-panel) |
 | The panel answers `bad_origin` | The reverse proxy changes the `Host` header. It must pass it on unchanged, including the port |
-| Too many failed logins | Wait for the time shown, or use `reset-password` |
+| Too many failed logins | Wait for the time shown. If somebody else is causing them, use `reset-password`: the printed password always works |
+| A picture is skipped because of a "pixel limit" | Pictures may have up to 110 million pixels, covers of songs 60 million. Make it smaller |
 
 ## Privacy and security
 

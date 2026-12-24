@@ -15,7 +15,7 @@ let server;
 let port;
 const logs = [];
 const seen = { calls: 0, aborted: null };
-const auth = { session: async (req) => ({ ok: { state: 'ok' }, new: { state: 'change-password' } })[req.headers.cookie] ?? null };
+const auth = { session: async (req, { cookieOnly }) => (req.headers.cookie === 'stolen' ? cookieOnly && { state: 'ok' } : ({ ok: { state: 'ok' }, new: { state: 'change-password' } })[req.headers.cookie] ?? null) };
 
 const routes = [
   { method: 'GET', path: '/api/open', public: true, handler: ({ lang, query }) => ({ lang, q: query.get('q') }) },
@@ -23,7 +23,9 @@ const routes = [
   { method: 'GET', path: '/api/items/:id', public: true, handler: ({ params }) => params },
   { method: 'GET', path: '/api/items/fixed', public: true, handler: () => 'fixed' },
   { method: 'GET', path: '/api/closed', handler: ({ session }) => session },
-  { method: 'POST', path: '/api/closed', handler: () => { seen.calls++; } },
+  { method: 'POST', path: '/api/closed', handler: ({ body }) => { seen.calls++; return { size: JSON.stringify(body).length }; } },
+  { method: 'GET', path: '/api/picture', cookieOnly: true, handler: () => 'picture' },
+  { method: 'POST', path: '/api/picture', cookieOnly: true, handler: () => 'changed' },
   { method: 'POST', path: '/api/password', handler: () => undefined },
   { method: 'GET', path: '/api/known', public: true, handler: () => { throw new ApiError(429, 'too_many', 'Slow', { retryAfter: 7 }); } },
   { method: 'GET', path: '/api/bug', public: true, handler: () => { throw new Error('secret /path'); } },
@@ -148,6 +150,9 @@ test('Sessions are checked before the handler', async () => {
   assert.equal((await request('GET', '/api/closed', { headers: { Cookie: 'new' } })).code, 'change_password');
   assert.equal((await post('/api/password', {}, { Cookie: 'new' })).status, 204);
   assert.equal((await post('/api/password', {})).status, 401);
+  assert.equal((await request('GET', '/api/closed', { headers: { Cookie: 'stolen' } })).status, 401);
+  assert.equal((await request('GET', '/api/picture', { headers: { Cookie: 'stolen' } })).status, 200);
+  assert.equal((await post('/api/picture', {}, { Cookie: 'stolen' })).status, 401, 'only for reading');
 });
 
 test('Only the own origin may change something', async () => {
@@ -187,12 +192,15 @@ test('JSON bodies', async () => {
 
 test('Too large bodies get an answer, with and without a length', async () => {
   const big = JSON.stringify({ a: 'x'.repeat(6 * 1024 * 1024) });
-  const known = await post('/api/open', big, { 'Content-Length': Buffer.byteLength(big) });
+  const known = await post('/api/closed', big, { Cookie: 'ok', 'Content-Length': Buffer.byteLength(big) });
   assert.deepEqual([known.status, known.code, known.headers.connection], [413, 'too_large', 'close']);
-  const chunked = await post('/api/open', big, { 'Transfer-Encoding': 'chunked' });
+  const chunked = await post('/api/closed', big, { Cookie: 'ok', 'Transfer-Encoding': 'chunked' });
   assert.equal(chunked.status, 413);
-  assert.equal((await post('/api/open', 'x'.repeat(5 * 1024 * 1024 + 1))).status, 413);
-  assert.equal((await post('/api/open', `"${'x'.repeat(5 * 1024 * 1024 - 2)}"`)).code, 'bad_json');
+  assert.equal((await post('/api/closed', 'x'.repeat(5 * 1024 * 1024 + 1), { Cookie: 'ok' })).status, 413);
+  assert.equal((await post('/api/closed', `"${'x'.repeat(5 * 1024 * 1024 - 2)}"`, { Cookie: 'ok' })).code, 'bad_json');
+  // Without a login only a little is read.
+  assert.equal((await post('/api/open', { a: 'x'.repeat(8000) })).status, 200);
+  assert.deepEqual([(await post('/api/open', { a: 'x'.repeat(8200) })).code, (await post('/api/open', big, { 'Transfer-Encoding': 'chunked' })).code], ['too_large', 'too_large']);
 });
 
 test('Rejected uploads: the client gets the answer although it is still sending', async () => {
@@ -227,7 +235,7 @@ test('Expect: 100-continue is only confirmed when the body is wanted', async () 
 });
 
 test('Slow JSON bodies end', async () => {
-  const s = await start({ uiDir: root }, { linger: 50, bodyTime: 50 });
+  const s = await start({ uiDir: root }, { linger: 50, publicBodyTime: 50 });
   const got = await raw('POST /api/open HTTP/1.1\r\nHost: a\r\nOrigin: http://a\r\nContent-Type: application/json\r\nContent-Length: 9\r\n\r\n{', { at: s.address().port });
   assert.match(got, /^HTTP\/1.1 408 /);
   s.close();
@@ -315,7 +323,7 @@ test('Security headers are on every kind of answer', async () => {
     403: [await request('POST', '/api/open')],
     404: [await request('GET', '/api/x'), await request('GET', '/assets/x')],
     405: [await request('DELETE', '/api/open', { headers: own }), await request('PUT', '/', { headers: own })],
-    413: [await post('/api/open', 'x'.repeat(5 * 1024 * 1024 + 1))],
+    413: [await post('/api/closed', 'x'.repeat(5 * 1024 * 1024 + 1), { Cookie: 'ok' })],
     415: [await post('/api/open', 'x', { 'Content-Type': 'text/plain' })],
     429: [await request('GET', '/api/known')],
     431: [await request('GET', '/', { headers: { 'X-Long': 'x'.repeat(20_000) } })],

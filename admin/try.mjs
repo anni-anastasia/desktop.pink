@@ -24,9 +24,9 @@ await new Promise((r) => { server.listen(config.port, config.host, r); });
 // Choose a password, so that the first login does not ask for a new one.
 const own = 'try the panel';
 const base = `http://127.0.0.1:${port}`;
-const post = (address, body, cookie = '') => fetch(base + address, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, Cookie: cookie }, body: JSON.stringify(body) });
+const post = (address, body, cookie = '', key = '') => fetch(base + address, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, Cookie: cookie, 'X-Session-Key': key }, body: JSON.stringify(body) });
 const login = await post('/api/login', { password });
-await post('/api/password', { current: password, next: own }, login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '));
+await post('/api/password', { current: password, next: own }, login.headers.getSetCookie().map((c) => c.split(';')[0]).join('; '), (await login.json()).key);
 
 const live = watchAndBuild({
   cfg: { contentDir, modulesDir: config.modulesDir, shellDir: path.join(app, 'dist') }, outDir, log,

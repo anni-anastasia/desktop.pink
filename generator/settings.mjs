@@ -70,7 +70,7 @@ async function readValue(d, value, label, tools) {
     case 'text':
       return typeof value === 'string' || typeof value === 'number' ? String(value) : fail(t.text(label));
     case 'markdown':
-      return typeof value === 'string' || typeof value === 'number' ? tools.markdown(String(value)) : fail(t.text(label));
+      return typeof value === 'string' || typeof value === 'number' ? tools.markdown(String(value)) ?? fail(t.markdown(label)) : fail(t.text(label));
     case 'number': {
       const { min = -Infinity, max = Infinity } = d;
       return typeof value === 'number' && value >= min && value <= max ? value : fail(t.number(label, min, max));

@@ -3,11 +3,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import YAML from 'yaml';
-import { renderMarkdown } from './markdown.mjs';
 import { messages, UI } from './messages.mjs';
 import { loadTheme, skyColors } from './theme.mjs';
 import { createCache } from './cache.mjs';
-import { connectHosts, createContext, hidden, importModule, listModules, segment, SLUG } from './modules.mjs';
+import { connectHosts, createContext, hidden, importModule, listModules, segment, SLUG, tryMarkdown } from './modules.mjs';
 import { isMap, isText, publicSettings, readSettings } from './settings.mjs';
 
 const require = createRequire(import.meta.url);
@@ -15,7 +14,8 @@ const require = createRequire(import.meta.url);
 export const RESERVED = ['assets', 'media', 'error', 'icons'];
 export const SITE_KEYS = ['title', 'url', 'lang', 'description', 'theme', 'background', 'desktop', 'hidden', 'start_windows', 'dont_click', 'strings', 'blocklist'];
 export const CONFIG_KEYS = ['use', 'enabled', 'label', 'icon', 'description', 'window', 'settings', 'strings'];
-export const SITE_URL = /^https?:\/\/[^/\s?#]+(\/[\w.~-]+)*\/?$/;
+// The pattern alone would accept a port like 99999.
+export const isSiteUrl = (v) => /^https?:\/\/[^/\s?#]+(\/[\w.~-]+)*\/?$/.test(v) && URL.canParse(v);
 export const BACKGROUND_TYPES = ['stars', 'image', 'color'];
 export const BACKGROUND_KEYS = ['type', 'density', 'speed', 'pixel_size', 'shooting_stars', 'image', 'tile'];
 // pixel_size 0: the browser decides
@@ -87,9 +87,9 @@ export async function loadContent(cfg) {
   const cache = createCache(cfg.cacheDir);
   const ctx = { t, problems, warnings };
 
-  const parseYaml = (raw, label, lineOffset = 0) => {
+  const parseYaml = (raw, label, lineOffset = 0, options = {}) => {
     try {
-      return YAML.parse(raw);
+      return YAML.parse(raw, options);
     } catch (e) {
       const line = (e.linePos?.[0].line ?? 1) + lineOffset;
       problems.push(t.yaml(label, line, e.message.split('\n')[0].replace(/ at line \d+, column \d+:?$/, '')));
@@ -145,7 +145,7 @@ export async function loadContent(cfg) {
   let url = '';
   let base = '';
   if (!isText(site.url)) problems.push(t.required('site.yaml', 'url'));
-  else if (!SITE_URL.test(site.url)) problems.push(t.siteUrl);
+  else if (!isSiteUrl(site.url)) problems.push(t.siteUrl);
   else {
     url = String(cfg.url ?? site.url).replace(/\/$/, '');
     base = new URL(url).pathname.replace(/\/$/, '');
@@ -275,7 +275,7 @@ export async function loadContent(cfg) {
       const before = problems.length;
       const settings = await readSettings(fields, config.settings, `${label}: settings`, {
         t, problems, warnings, base, icon, image: (name) => imageFile(path.join(id, name)),
-        markdown: (text) => renderMarkdown(text, `${base}/${id}`, base),
+        markdown: (text) => tryMarkdown(text, `${base}/${id}`, base),
       });
       const win = config.window ?? {};
       if (!isMap(win)) problems.push(t.mapping(`${label}: window`));

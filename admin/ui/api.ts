@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText } from './errors';
 import { getLang, useLang } from './lang';
+import { getKey, setKey } from './session/key';
 import { loginAgain, loginCount } from './session/session';
 import type { Api, Session } from './types';
 
@@ -34,11 +35,13 @@ function read<T>(method: string, status: number, text: string): T {
 async function withLogin<T>(send: () => Promise<T>): Promise<T> {
   for (;;) {
     const before = loginCount();
+    const key = getKey();
     try {
       return await send();
     } catch (e) {
       const first = e instanceof ApiError && e.code === 'change_password';
       if (!(e instanceof ApiError) || (e.status !== 401 && !first)) throw e;
+      if (!first && getKey() && getKey() !== key) continue; // another tab has logged in or changed the password
       if (loginCount() === before) await loginAgain(first ? 'change-password' : 'login');
     }
   }
@@ -51,7 +54,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   try {
     answer = await fetch(path, {
       method,
-      headers: { 'X-Lang': getLang(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      headers: { 'X-Lang': getLang(), 'X-Session-Key': getKey(), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin',
       cache: 'no-store',
@@ -60,7 +63,10 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   } catch (e) {
     throw new ApiError(0, 'network', String(e));
   }
-  return read<T>(method, answer.status, text);
+  const result = read<T>(method, answer.status, text);
+  if (path === '/api/login' || path === '/api/password') setKey((result as Session).key ?? '');
+  if (path === '/api/logout') setKey('');
+  return result;
 }
 
 type UploadOptions = Parameters<Api['upload']>[2];
@@ -71,6 +77,7 @@ const send = <T,>(url: string, file: Blob, { onProgress, signal }: NonNullable<U
   const abort = () => xhr.abort();
   xhr.open('PUT', url);
   xhr.setRequestHeader('X-Lang', getLang());
+  xhr.setRequestHeader('X-Session-Key', getKey());
   xhr.setRequestHeader('Content-Type', 'application/octet-stream');
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.total ? e.loaded / e.total : 1); };
   xhr.onload = () => { try { resolve(read<T>('PUT', xhr.status, xhr.responseText)); } catch (e) { reject(e); } };

@@ -40,18 +40,20 @@ Every file `admin/server/routes/*.mjs` is found automatically and exports
 
 `ctx = { req, res, params, query: URLSearchParams, body, lang: 'en' | 'de', session }`
 
-- `body` is the parsed JSON (limit 5 MB, must be `application/json`). Without a body it is `{}`.
+- `body` is the parsed JSON (limit 5 MB, on public routes 8 KB and 10 s, must be `application/json`). Without a body it is `{}`.
   With `raw: true` it is not read, use `ctx.req` as a stream (`pipeline` or `for await`). Never call `req.destroy()`, otherwise the
   client gets no answer
 - The return value is sent as JSON, `undefined` becomes 204. A handler that has answered through `ctx.res` returns `ctx.res`
 - `lang` comes from the header `X-Lang`, otherwise `en`
-- Routes need a full session, unless `public: true`. A session that must change its password only reaches public
+- Routes need a full session, unless `public: true`. With `cookieOnly: true`, GET works without the header `X-Session-Key`.
+  Only for images and media, which cannot send a header. A session that must change its password only reaches public
   routes, `/api/password` and `/api/logout`
 
 ### `http.mjs`: `createHttpServer({ config, routes, auth, log })` → `http.Server`
 
 - Every method other than GET and HEAD: the host of `Origin` must be exactly the `Host` header (port included).
   Missing or `null` is rejected: 403 `bad_origin`. Cookies are shared between ports of a host, so SameSite is not enough
+- At most 1000 connections at the same time
 - Serves `uiDir`; other GET paths without `/api/` get `index.html`, with `__NONCE__` replaced for each answer
 - Headers for everything: `Content-Security-Policy` (`default-src 'none'; script-src 'self'; style-src 'self' 'nonce-…';
   img-src 'self' blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none';
@@ -66,9 +68,14 @@ Every file `admin/server/routes/*.mjs` is found automatically and exports
   another process than the running server, which must notice the change
 - `auth.routes`: the routes below. `await auth.session(req)` → session or `null`
 - State is in `dataDir/auth.json` (mode 0600, written atomically). Password: scrypt with salt. Recovery codes: hashed.
-  Session tokens: only their hash is kept
+  Session tokens and keys: only their hash is kept
+- `dataDir/auth.reserve` (1 MB) is deleted when the disk is full, so that a login can still be written. If that is not
+  enough: 507 `no_space`
+- A session has two parts: the cookie and a random key. Other services on the same host receive the cookie, whatever their
+  port is, but not the key. The interface keeps it in `localStorage` and sends it as `X-Session-Key` with every request
 - Cookie `desktop_pink_admin`: `HttpOnly; SameSite=Strict; Path=/`, and `Secure` if the request came through HTTPS
   (`X-Forwarded-Proto: https`). Ends after 12 hours without use, at the latest after 7 days
+- The printed password has no limit, because it cannot be guessed. So `reset-password` always lets the owner in
 - Limits failed logins per address, and slows down all attempts together. The same limits apply to every route that
   checks a password or code. `X-Forwarded-For` counts only with `config.trustProxy`,
   and only its last address, so exactly one proxy is supported
@@ -79,9 +86,9 @@ Every file `admin/server/routes/*.mjs` is found automatically and exports
 | Route | Body → answer |
 |---|---|
 | `GET /api/session` (public) | → `{ state: 'login' \| 'change-password' \| 'ok', secure: boolean, twoFactor?: boolean }` (`secure`: HTTPS or localhost; `twoFactor` only with a session) |
-| `POST /api/login` (public) | `{ password, code? }` → session. 401 `wrong_password`, `code_required`, `wrong_code` (`code` may be a recovery code), 429 `too_many` with `details.retryAfter` in seconds |
+| `POST /api/login` (public) | `{ password, code? }` → session with `key`. 401 `wrong_password`, `code_required`, `wrong_code` (`code` may be a recovery code), 429 `too_many` with `details.retryAfter` in seconds |
 | `POST /api/logout` | → 204 |
-| `POST /api/password` | `{ current, next }` → session, ends other sessions. 400 `weak_password` (at least 12 characters, not the old one), 403 `wrong_password` |
+| `POST /api/password` | `{ current, next }` → session with a new `key`, ends other sessions. 400 `weak_password` (at least 12 characters, not the old one), 403 `wrong_password` |
 | `GET /api/security` | → `{ twoFactor, recoveryCodesLeft, sessions: number }` |
 | `POST /api/2fa/setup` | `{ password }` → `{ secret, uri }`, not active yet |
 | `POST /api/2fa/enable` | `{ code }` → `{ recoveryCodes: string[] }` |
@@ -131,7 +138,7 @@ Which paths are allowed is decided by `policy.mjs`: `await policy({ config, stor
 | Route | |
 |---|---|
 | `GET /api/files?path=` | `{ entries, upload: { accept, limit } \| null }`, `upload`: what can be added to this folder |
-| `GET /api/thumb?path=` | small WebP version of a photo, everything else like `/api/file` |
+| `GET /api/thumb?path=` | small WebP version of a photo, everything else like `/api/file`. 413 `too_large` above 110 million pixels |
 | `GET /api/file?path=` | the file, with ranges. Always with `Content-Security-Policy: sandbox; default-src 'none'`, a type from a fixed list, everything else as download |
 | `PUT /api/file?path=&overwrite=1` | raw upload → `{ path, size, change }`. 415 `file_type` |
 | `POST /api/files/mkdir` `{ path }`, `/api/files/move` `{ from, to }`, `/api/files/delete` `{ path }` | `{ change }` |
@@ -183,7 +190,7 @@ Paths in `changes` and `problems` start at the top of the file: `['settings', 'i
 
 | Route | |
 |---|---|
-| `POST /api/preview` | `{ id, folder, text }` → `{ html }`, made with `renderMarkdown`. Addresses of images point to `/api/file` |
+| `POST /api/preview` | `{ id, folder, text }` → `{ html }`, made with `renderMarkdown`. 422 `markdown` if it cannot be converted. Addresses of images point to `/api/file` |
 | `GET /api/documents?id=&folder=` | `{ documents: [{ slug, path, header, folder: boolean, problem? }] }`, drafts too, `problem` if the header cannot be read |
 | `GET /api/document?path=` | `{ header, body, version, values: { header, body } }`; texts without a header: `header: null` |
 | `PUT /api/document` | `{ path, changes, body, version }` → `{ version, change, values }`. With `?path=` in the address, `changes` are those of `useDraft`: `['header', …]` and `['body']` |

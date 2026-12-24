@@ -9,9 +9,20 @@ export function resolvePath(src, dir, base = '') {
   return `${dir}/${src.replace(/^\.\//, '')}`;
 }
 
+// For example a few thousand quotes inside of each other.
+export class MarkdownError extends Error {}
+
+function parse(md) {
+  try {
+    return new Marked({ gfm: true }).parse(md);
+  } catch (e) {
+    throw new MarkdownError('This Markdown text cannot be converted', { cause: e });
+  }
+}
+
 export function renderMarkdown(md, dir = '', base = '') {
   const media = (extra) => (tagName, a) => ({ tagName, attribs: { ...a, src: resolvePath(a.src, dir, base) ?? '', ...extra } });
-  return sanitizeHtml(new Marked({ gfm: true }).parse(md), {
+  return sanitizeHtml(parse(md), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'del', 'ins', 'details', 'summary', 'input', 'video', 'audio'],
     allowedAttributes: {
       a: ['href', 'title', 'target', 'rel'],

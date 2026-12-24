@@ -35,13 +35,14 @@ async function setup({ trustProxy = true, dataDir } = {}) {
   // A browser: keeps its cookies.
   t.browser = (address = '192.0.2.1') => {
     const jar = {};
+    let key = '';
     const call = (method, url, body, headers = {}) => new Promise((resolve, reject) => {
       const cookie = Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
       const text = body === undefined ? undefined : JSON.stringify(body);
       const req = http.request({
         port, host: '127.0.0.1', method, path: url, agent: false,
         headers: {
-          Origin: `http://127.0.0.1:${port}`, 'X-Forwarded-For': address, ...(cookie && { Cookie: cookie }),
+          Origin: `http://127.0.0.1:${port}`, 'X-Forwarded-For': address, ...(cookie && { Cookie: cookie }), 'X-Session-Key': key,
           ...(text && { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(text) }), ...headers,
         },
       }, (res) => {
@@ -54,6 +55,10 @@ async function setup({ trustProxy = true, dataDir } = {}) {
             else delete jar[k];
           }
           const json = got ? JSON.parse(got) : undefined;
+          if (json?.key) {
+            key = json.key;
+            delete json.key;
+          }
           resolve({ status: res.statusCode, body: json, code: json?.error?.code, retryAfter: json?.error?.details?.retryAfter, set });
         });
       }).on('error', reject);
@@ -61,6 +66,8 @@ async function setup({ trustProxy = true, dataDir } = {}) {
     });
     return {
       jar,
+      get key() { return key; },
+      set key(value) { key = value; },
       get: (url, headers) => call('GET', url, undefined, headers),
       post: (url, body, headers) => call('POST', url, body, headers),
       login: (password, code, headers) => call('POST', '/api/login', { password, code }, headers),
@@ -99,7 +106,7 @@ test('First start: random password, strong hash, private file', async () => {
   assert.deepEqual({ N, r, p }, { ...SCRYPT });
   assert.ok(N * r * p >= 2 ** 20);
   assert.equal((await fs.stat(path.join(dataDir, 'auth.json'))).mode & 0o777, 0o600);
-  assert.deepEqual(await fs.readdir(dataDir), ['auth.json']);
+  assert.deepEqual(await fs.readdir(dataDir), ['auth.json', 'auth.reserve']);
 });
 
 test('Two processes that start together create one password', async () => {
@@ -126,17 +133,20 @@ test('The first password must be changed', async () => {
   assert.deepEqual(status(await change(t.first, t.first)), [400, 'weak_password']);
   assert.deepEqual(status(await change('wrong', OWN)), [403, 'wrong_password']);
   const token = b.jar.desktop_pink_admin;
+  const { key } = b;
   assert.equal((await change(t.first, OWN)).body.state, 'ok');
+  assert.notEqual(b.key, key);
   assert.notEqual(b.jar.desktop_pink_admin, token);
   assert.deepEqual((await b.get('/api/security')).body, { twoFactor: false, recoveryCodesLeft: 0, sessions: 1 });
 
   const other = t.browser();
   other.jar.desktop_pink_admin = token;
+  other.key = key;
   assert.equal((await other.get('/api/session')).body.state, 'login');
   assert.deepEqual(status(await other.login(t.first)), [401, 'wrong_password']);
   assert.equal((await other.login(OWN)).body.state, 'ok');
   const all = `${t.logs.join('\n')}${await fs.readFile(t.file, 'utf8')}`;
-  for (const secret of [t.first, OWN, token, b.jar.desktop_pink_admin]) assert.ok(!all.includes(secret));
+  for (const secret of [t.first, OWN, token, b.jar.desktop_pink_admin, key, b.key]) assert.ok(!all.includes(secret));
 });
 
 test('Cookies', async () => {
@@ -152,7 +162,61 @@ test('Cookies', async () => {
   assert.equal((await t.browser().get('/api/session', { Host: 'a.example' })).body.secure, false);
   // Another service on the same host has set a cookie with the same name.
   const token = b.jar.desktop_pink_admin;
-  assert.equal((await t.browser().get('/api/session', { Cookie: `desktop_pink_admin=x; desktop_pink_admin=${token}` })).body.state, 'change-password');
+  assert.equal((await t.browser().get('/api/session', { Cookie: `${'desktop_pink_admin=x; '.repeat(100)}desktop_pink_admin=${token}`, 'X-Session-Key': b.key })).body.state, 'change-password');
+});
+
+test('A stolen cookie is not enough', async () => {
+  const t = await setup();
+  const b = await t.ready();
+  const thief = t.browser();
+  Object.assign(thief.jar, b.jar);
+  for (const key of ['', 'x', b.jar.desktop_pink_admin]) {
+    thief.key = key;
+    assert.equal((await thief.get('/api/session')).body.state, 'login');
+    assert.deepEqual(status(await thief.get('/api/security')), [401, 'login']);
+    assert.deepEqual(status(await thief.post('/api/logout')), [401, 'login']);
+  }
+  const req = { headers: { cookie: `desktop_pink_admin=${b.jar.desktop_pink_admin}` } };
+  assert.equal(await t.auth.session(req), null);
+  assert.equal((await t.auth.session(req, { cookieOnly: true })).state, 'ok', 'for images');
+});
+
+test('The printed password always works, no matter how many others are trying', async () => {
+  const t = await setup();
+  const attack = async () => {
+    for (let i = 0; i < 30; i++) await t.browser(`198.51.100.${i}`).login('wrong');
+    for (let i = 0; i < 8; i++) await t.browser().login('wrong');
+    assert.equal((await t.browser().login('wrong')).status, 429);
+  };
+  await attack();
+  await t.ready();
+  await attack();
+  assert.equal((await t.browser().login(OWN)).status, 429, 'an own password has a limit');
+  assert.equal((await t.browser().login(t.first)).status, 429, 'the old one too');
+  const password = await t.create().resetPassword();
+  assert.equal((await t.browser().login(password)).status, 200);
+  assert.equal((await t.browser().login('wrong')).status, 429);
+});
+
+test('Login on a full disk', async () => {
+  const t = await setup();
+  await t.ready();
+  const reserve = path.join(t.dir, 'auth.reserve');
+  let more = false; // the reserve is not enough either
+  const open = async (file, ...rest) => {
+    if (more || await fs.stat(reserve).catch(() => null)) throw Object.assign(new Error('full'), { code: 'ENOSPC' });
+    return fs.open(file, ...rest);
+  };
+  const auth = t.create({ open });
+  const login = () => auth.routes.find((r) => r.path === '/api/login').handler({
+    req: { headers: { host: 'a' }, socket: {} }, res: { setHeader() {} }, body: { password: OWN },
+  });
+  assert.equal((await login()).state, 'ok');
+  await assert.rejects(fs.stat(reserve));
+  more = true;
+  await assert.rejects(login(), { status: 507, code: 'no_space' });
+  await t.create().init();
+  assert.equal((await fs.stat(reserve)).size, 1024 * 1024, 'taken again at the next start');
 });
 
 test('Wrong input is refused', async () => {
@@ -193,6 +257,7 @@ test('Sessions end after 12 hours without use and after 7 days, and survive a re
   assert.equal(again.first, null);
   const other = again.browser();
   Object.assign(other.jar, b.jar);
+  other.key = b.key;
   assert.equal((await other.get('/api/session')).body.state, 'ok');
 
   const before = await fs.readFile(t.file, 'utf8');
@@ -212,11 +277,12 @@ test('Sessions end after 12 hours without use and after 7 days, and survive a re
 
 test('Limit for each address', async () => {
   const t = await setup();
+  await t.ready();
   const b = t.browser();
   for (let i = 0; i < 6; i++) assert.equal((await b.login('wrong')).status, 401);
-  const r = await b.login(t.first);
+  const r = await b.login(OWN);
   assert.deepEqual([...status(r), r.retryAfter], [429, 'too_many', 1]);
-  assert.equal((await t.browser('192.0.2.2').login(t.first)).status, 200);
+  assert.equal((await t.browser('192.0.2.2').login(OWN)).status, 200);
   t.time += 1000;
   let longest = 0;
   for (let i = 0; i < 20; i++) {
@@ -226,7 +292,7 @@ test('Limit for each address', async () => {
     t.time += retryAfter * 1000;
   }
   assert.equal(longest, 900);
-  assert.equal((await b.login(t.first)).status, 200);
+  assert.equal((await b.login(OWN)).status, 200);
 });
 
 test('Parallel attempts cannot slip through', async () => {
@@ -266,8 +332,9 @@ test('Many addresses are slowed down together, but not a browser that is known',
 
 test('X-Forwarded-For only counts with trustProxy', async () => {
   const t = await setup({ trustProxy: false });
+  await t.ready();
   for (let i = 0; i < 6; i++) await t.browser(`192.0.2.${i}`).login('wrong');
-  assert.equal((await t.browser('192.0.2.99').login(t.first)).status, 429);
+  assert.equal((await t.browser('192.0.2.99').login(OWN)).status, 429);
 });
 
 test('2FA: setup, login, recovery codes, disable', async () => {
@@ -401,7 +468,7 @@ test('A lock that was left behind is removed, one in use is respected', async ()
   const files = [1, 2, 3].map(() => createAuthFile({ dataDir, lockStale: 100 }));
   await Promise.all(files.flatMap((f) => [1, 2, 3, 4].map(() => f.change((s) => { s.recovery.push('0'.repeat(64)); }))));
   assert.equal((await files[0].read()).recovery.length, 12);
-  assert.deepEqual(await fs.readdir(dataDir), ['auth.json']);
+  assert.deepEqual(await fs.readdir(dataDir), ['auth.json', 'auth.reserve']);
 
   await fs.writeFile(lock, 'busy');
   let done = false;

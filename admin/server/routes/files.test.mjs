@@ -202,6 +202,8 @@ test('thumbnails: small, only for photos, with the same rules', async (t) => {
   assert.equal(small.headers.get('content-security-policy'), "sandbox; default-src 'none'");
   assert.equal((await sharp(Buffer.from(await small.arrayBuffer())).metadata()).width, 320);
   assert.equal((await get('gallery/files/broken.png')).headers.get('content-length'), '60000');
+  await put('gallery/files/bomb.png', await sharp({ create: { width: 12_000, height: 12_000, channels: 3, background: '#000' } }).png({ compressionLevel: 1 }).toBuffer());
+  assert.equal((await get('gallery/files/bomb.png')).status, 413);
   const svg = await get('gallery/files/x.svg');
   assert.equal(svg.headers.get('content-type'), 'image/svg+xml');
   assert.equal(svg.headers.get('content-security-policy'), "sandbox; default-src 'none'");

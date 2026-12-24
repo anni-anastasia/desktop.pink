@@ -301,7 +301,7 @@ export default (deps) => {
     { method: 'GET', path: '/api/favicon', handler: getFavicon },
     { method: 'PUT', path: '/api/favicon', raw: true, handler: putFavicon },
     { method: 'DELETE', path: '/api/favicon', handler: deleteFavicon },
-    { method: 'GET', path: '/api/favicon/image', handler: faviconImage },
+    { method: 'GET', path: '/api/favicon/image', cookieOnly: true, handler: faviconImage },
     { method: 'GET', path: '/api/modules', handler: async ({ lang }) => ({ modules: await readModules(deps, lang) }) },
     { method: 'GET', path: '/api/icons', handler: getIcons },
     { method: 'PUT', path: '/api/desktop', handler: putDesktop },

@@ -211,4 +211,5 @@ test('preview: clean HTML, images from configs/', async (t) => {
   assert.equal((await call('POST', '/api/preview', { id: '../x', text: '' })).code, 'not_allowed');
   assert.equal((await call('POST', '/api/preview', { id: 'blog', folder: '../x', text: '' })).code, 'bad_path');
   assert.equal((await call('POST', '/api/preview', { id: 'blog' })).code, 'bad_request');
+  assert.equal((await call('POST', '/api/preview', { id: 'blog', text: '> '.repeat(5000) })).code, 'markdown');
 });
